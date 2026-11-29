@@ -39,6 +39,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run test:kit` | `plugin-kit check`: conformance, T0/T1, docs drift, forbidden, doc files, bundled kit |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
+| `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 
 `node scripts/check.mjs <stage>...` runs named stages only.
 
@@ -54,7 +55,9 @@ src/handlers/            one handler per method, plus the shared schemas
 src/provider/            the REST client, records, the saved-search cursor, and the one place a URL is named
 scripts/build.mjs        the one esbuild bundle
 scripts/check.mjs        the stages above, in order
-test/unit/               handlers, provider, request, errors, options, skills, accounts
+mkdocs.yml               the Material theme and the nav for the docs site
+docs/                    index, getting started, guides, reference and development; the generated pages stay at docs/
+test/unit/               handlers, provider, request, errors, options, skills, accounts, the repository style
 test/conformance/        the recorded fixture replayed through the handlers
 test/host/               the built bundle in the real 2.4.1 host, against a loopback fake
 test/pack/               the packed tarball

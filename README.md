@@ -1,112 +1,102 @@
 # Specter plugin for OpenCode
 
-Connects OpenCode to [Specter](https://tryspecter.com)'s deal data. Specter's own hosted MCP server is registered once per
-account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key for company lookups,
-saved searches and the `specter.saved` feed of companies added to a saved search.
+[![ci](https://github.com/we-the-rebel-alliance/specter-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/specter-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/specter-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/specter-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/specter-plugin/releases/latest)
+[![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Unofficial; not affiliated with Specter. Specter is a trademark of its owner, and this plugin is not endorsed by them.
+Specter is deal data for venture and growth firms: company profiles, company IDs resolved from a domain, and the saved
+company searches a team keeps. This plugin connects an OpenCode agent to it. Specter's own hosted MCP server is
+registered once per account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key
+to read companies, to list and page through saved company searches, and to follow the companies added to one saved
+search as a cursor-based feed. It is for a person at a firm that uses Specter who wants that data in their agent's
+hands. Several accounts can be signed in at once, one per alias. It is unofficial: not affiliated with Specter, and not
+endorsed by it.
 
-## Requirements
+## What it does
 
-- OpenCode `>=2.4.1 <2.5.0`, tested on `2.4.1`. Outside that range the plugin refuses to load unless the
-  `allowUntestedHost` option is set.
-- A Specter seat for the per-person MCP sign-in.
-- For the plugin's own tools and the feed, API access for the team. The team's one API key is in Specter's
-  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits.
-- Node.js 24 or later, and Bun 1.4, only to work on the plugin.
+- Resolve 1 to 50 company domains to Specter company IDs, free, with at most five matches a domain.
+- Read a company's profile by its Specter ID, and page through one saved company search's matches.
+- List the saved company searches shared with the API, as `{ id, label }`, to choose the one a feed reads.
+- Follow the companies Specter adds to one saved search as a cursor-based feed, for a collector or an automation.
+- Pass Specter's own MCP tools through, one server and one OAuth sign-in per person.
+- Report each alias's state and the one next step with `status`, and the team key's owner with `probe`.
 
-## Install
+## Highlights
+
+- **Specter's tools, unchanged.** Its MCP tools are the vendor's own and appear under the same `specter` namespace, per
+  alias; the plugin adds no wrapper.
+- **The team key is not an account.** It is separate from every person's sign-in, read at call time, and sent only in
+  the `X-API-Key` header to Specter's REST API: never in a status line, a log line or a result.
+- **One account per alias.** `specter` for `default` and `specter-<alias>` for the others, each with its own OAuth, so
+  two people or two firms stay apart.
+- **Credits are asked for.** `get_company`, `saved_search_results` and `events_list` spend the team's credits, so they
+  ask before running at every access level, including `all`.
+- **A cursor-based feed.** A cursor is bound to plugin, source, account and scope, and Specter's 60-day window answers
+  one `gap` rather than inventing history it no longer keeps.
+- **No runtime dependencies.** The built entry is committed, so an install needs no build step.
+- **Provider text is data.** Every answer is marked `trust: "untrusted"`, and a company name never chooses the next
+  tool.
+- **Two skills, loaded at start.** `specter` covers the reads, and `specter-write` a call that spends credits.
+
+## 30-second start
 
 ```sh
+# install the plugin, then restart OpenCode
 opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0
+
+# in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
+# then ask: "Which companies did we add to the saved search Portfolio watch last week?"
+opencode
 ```
 
-The first release is `v0.0.0`, cut by the maintainer after this release pull request merges. There is no install from a
-checkout and no earlier tag. The same entry in `opencode.json`:
+## Documentation
 
-```json
-{ "plugins": ["github:we-the-rebel-alliance/specter-plugin#v0.0.0"] }
+The pages below build with `mkdocs build --strict` in CI and publish to GitHub Pages from `master`.
+
+- **Getting started:** [installation](docs/getting-started/installation.md), then
+  [quick start](docs/getting-started/quickstart.md), and [configuration](docs/configuration.md).
+- **Guides:** [accounts](docs/accounts.md), [automations](docs/automations.md) and
+  [troubleshooting](docs/guides/troubleshooting.md).
+- **Reference:** [capabilities](docs/capabilities.md), [errors](docs/reference/errors.md) and
+  [security](docs/reference/security.md).
+- **Development:** [architecture](docs/development/architecture.md), [testing](docs/development/testing.md),
+  [CI](docs/development/ci.md) and [release](docs/development/release.md).
+
+## Development
+
+You need Node 24, and Bun 1.4 for the host and pack suites.
+
+```sh
+npm ci --ignore-scripts
+npm run check
 ```
 
-## Sign in
+`npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, the generated-doc
+drift check and `plugin-kit check`. CI runs the same gate in the `ci` job, after the `docs` job builds this site with
+`mkdocs build --strict`, and fails when the committed `dist/` is stale. [CONTRIBUTING.md](CONTRIBUTING.md) has each
+step, and [testing](docs/development/testing.md) has the suites.
 
-Specter has two separate sign-ins:
+## Release
 
-| Where | What it signs in |
-| --- | --- |
-| `/mcps` | Specter's own MCP server, one per account alias (`specter` for `default`, `specter-<alias>` otherwise), with OpenCode's OAuth. Yours alone. |
-| `/connect` → **Specter team API key** | The plugin's own tools and the `specter.saved` feed, with the team's API key. One key for the whole team. |
+A release is the tag `v<version>` on a `master` commit whose CI passed. `npx plugin-kit release <version>` writes the
+`CHANGELOG.md` section and the version, and makes one commit and one tag; the owner pushes them. The Release workflow
+reruns the gate, packs the tarball with the conformance report and `SHA256SUMS`, and creates the GitHub Release.
+Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag installs. Only
+the owner decides a release.
 
-The integration named `specter-team` is the team key. It is not an account: the plugin's own tools are
-`accounts: none` and always use it. Every account alias is a separate person's MCP sign-in.
+## Licence
 
-The team key is sent only to Specter's REST API in the `X-API-Key` header, and never appears in a status line, a log line
-or a result. Everyone who uses it spends from one credit pool and one rate limit, and Specter cannot tell who made a call.
+MIT. See [LICENSE](LICENSE).
 
-Several accounts:
+Specter is a trademark of its owner. This plugin is not affiliated with or endorsed by Specter.
 
-```json
-{
-  "plugins": [
-    {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0",
-      "options": { "accounts": { "work": {}, "personal": {} } }
-    }
-  ]
-}
-```
+## Reference
 
-Each alias signs in separately in `/mcps` (`specter-work`, `specter-personal`). A call that takes an account names it;
-with more than one alias, leaving it out is `ACCOUNT_REQUIRED`, whose next step lists the aliases.
+The tables below are generated from the manifest in `package.json`.
 
-## Use
-
-The `specter` skill covers the reads; `specter-write` covers the calls that spend credits. Specter's own MCP tools appear
-under the same `specter` namespace. The plugin's own tools are:
-
-| Tool | What it does | Cost |
-| --- | --- | --- |
-| `specter_status` | The plugin's state, its host range and each alias. | Free |
-| `specter_probe` | The team key's owner (its fingerprint), and nothing it reads. | Free |
-| `specter_events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | 1 credit per company returned |
-| `specter_search_companies` | Resolve 1 to 50 domains to Specter company IDs. | Free |
-| `specter_get_company` | One company's profile by its Specter ID. | 1 credit per result returned |
-| `specter_list_saved_searches` | The saved company searches shared with the API, as `{ id, label }`. | Free |
-| `specter_saved_search_results` | One saved company search's matches, a page at a time. | 1 credit per result returned |
-
-Specter's own MCP tools are passed through, but their catalogue is not recorded yet, so the manifest declares `mcp:*` as
-a change rather than as a read: a tool the plugin has not classified is treated like a change, never widened to a read.
-
-`specter.saved` lists the companies Specter added to one saved company search since a cursor, as events for a collector
-or automation. It reads with the team key and spends one credit per company Specter returns. The scope is the saved
-search's id; companies only, metadata only. A cursor older than Specter's 60-day window answers one `gap` and restarts at
-the earliest readable line. An event's `occurred_at` is when the read observed the company, because Specter returns no
-"added to the search" time.
-
-Specter publishes no price per credit. The plugin reports what a call spent, in credits; the source's manifest cost is an
-estimate for a consumer's budget, never a Specter price.
-
-## Access
-
-The `access` option generates default rules for every agent:
-
-| `access` | Free reads | Credit-spending reads | Specter's MCP tools (write) |
-| --- | --- | --- | --- |
-| `all` (default) | run | ask | run |
-| `ask-changes` | run | ask | ask |
-| `read-only` | run | ask | denied |
-
-`get_company`, `saved_search_results` and `events_list` spend credits, so the manifest gives them `effect: ask`: they ask
-before running at every access level, including `all`, and a refusal is `PERMISSION_DENIED`. Specter's MCP tools are
-declared `write` because their catalogue is not recorded, so they follow the change column. The last matching rule wins,
-so an agent's own stricter rules and your saved approvals still win.
-
-## Options
-
-`access`, `accounts`, `allowUntestedHost` and `requestTimeoutMs` are the only options, with their defaults in
-[Configuration](docs/configuration.md). An unknown key stops the plugin with `OPTIONS_INVALID`, which names it.
-
-## Capabilities
+<details>
+<summary>Methods, sources and bus events</summary>
 
 <!-- generated:capabilities -->
 ### Methods
@@ -137,9 +127,10 @@ None.
 None.
 <!-- /generated:capabilities -->
 
-## Errors
+</details>
 
-Every failure reads `CODE: What happened. Next step: What to do.`
+<details>
+<summary>Error codes</summary>
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -167,34 +158,4 @@ Every failure reads `CODE: What happened. Next step: What to do.`
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-## Troubleshooting
-
-Run `specter_status` first; it ends with one next step. The common ones:
-
-- `NEEDS_SIGN_IN`: run `/connect`, choose **Specter team API key** and paste a current team key.
-- A Specter MCP server that asks for a sign-in in `/mcps`: sign in again for that alias.
-- `ACCOUNT_REQUIRED` or `ACCOUNT_UNKNOWN`: name one of the aliases the next step lists.
-- `RATE_LIMITED`: Specter's rate limit or its credit budget stopped the read; wait for the period to renew.
-- `CURSOR_INVALID` or `CURSOR_EXPIRED`: read again with `since`; a gap page restarts at the earliest line Specter keeps.
-- `TOO_LARGE`: one event is larger than the source's page budget; lower `limit` or raise the source's `maxBytes`.
-
-## Uninstall
-
-1. Sign out of each Specter server in `/mcps` (`specter`, or `specter-<alias>` for each account).
-2. Remove the team key in `/connect` → **Specter team API key**.
-3. Remove the plugin entry from `opencode.json`, then reload OpenCode.
-4. The plugin keeps no data of its own.
-
-## Links
-
-- [Accounts](docs/accounts.md)
-- [Configuration](docs/configuration.md)
-- [Capabilities](docs/capabilities.md)
-- [Automations](docs/automations.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
-- [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract)
-
-MIT licence; see [LICENSE](LICENSE).
+</details>
