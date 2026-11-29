@@ -14,7 +14,7 @@ Report a vulnerability through GitHub's private vulnerability reporting on this 
 
 The plugin's own requests go only to Specter's REST API, `https://app.tryspecter.com/api/v1`. OpenCode itself talks to
 Specter's MCP server, one connection per account alias. No request goes anywhere else, and the plugin makes no request at
-load time. `docs/security.md` has the full account.
+load time. `docs/reference/security.md` has the full account.
 
 ### Credentials
 

@@ -32,6 +32,13 @@ One command, `scripts/check.mjs`, runs every stage in order and stops at the fir
 
 `npm run test:kit` runs the `kit` stage alone. `npm run docs` regenerates the generated doc sections.
 
+Build the docs site as CI does:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
+
 There are no shared kit scripts. `scripts/` holds only this plugin's build and check; `plugin-kit` owns conformance,
 generated docs, the forbidden scan and the doc file set.
 
@@ -53,4 +60,7 @@ Versions follow semantic versioning. The first release is `v0.0.0`. Releases are
 `npx plugin-kit release 0.0.0` on a clean, level `master`, and CI publishes the GitHub release on the tag with `dist/`,
 `SHA256SUMS` and the conformance report. Never push a tag yourself.
 
-CI is one job, `ci`, on Ubuntu 24.04 with Node 24: it runs `npm ci --ignore-scripts` and `npm run check`.
+CI is two jobs on the organisation's `boxd-public` runner: `docs` builds the site with `mkdocs build --strict`, and
+`ci` runs `npm ci --ignore-scripts` and `npm run check` after it. `ci` is the required check and reads the `docs`
+result, so a site that does not build fails the gate. [docs/development/ci.md](docs/development/ci.md) has the
+workflows, and `docs/` is the documentation site's source.

@@ -1,0 +1,49 @@
+# Testing
+
+You need Node 24, and Bun 1.4 for the host and pack suites.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+```
+
+`npm run check` is the whole gate, in the order CI runs it. It stops at the first failure;
+`node scripts/check.mjs <stage>...` runs only the named stages.
+
+| Stage | What it proves |
+| --- | --- |
+| `lint` | `@biomejs/biome` finds no lint error. |
+| `typecheck` | `tsc` over `src/` and the tests, under strict settings. |
+| `bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, one self-contained ESM file. |
+| `unit` | Vitest over `test/unit/`: the handlers, the provider, the request layer, the errors, the options, the skills and the accounts. |
+| `conformance` | Vitest replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
+| `host` | The built bundle in an embedded OpenCode 2.4.1 host, against a loopback fake. |
+| `pack` | The tarball `npm pack` builds, installed with scripts disabled, and its server entry imported. |
+| `kit` | `plugin-kit check`: conformance T0 and T1 on every tested host, generated-doc drift, the forbidden scan, the doc file set and no bundled kit. |
+| `docs` | `plugin-kit docs --check`: every generated doc section matches the manifest. |
+
+## The suites
+
+| Suite | Proves |
+| --- | --- |
+| `test/unit` | each handler's schema and refusal, the provider's records and previews, the cursor and its gap, the request's redirects and one-at-a-time sends, the options, the skills loader and the accounts. |
+| `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`. |
+| `test/host` | the bundle's id, namespace, tools, RPC, status, access rules and skills in the real 2.4.1 host. |
+| `test/pack` | the tarball's files, and that its entry loads. |
+
+## Fixtures
+
+`fixtures/conformance.json` is recorded from the plugin's own handlers over an invented Specter, with two synthetic
+accounts. To change it, regenerate it from a test or the handler table, then run `npx plugin-kit record` and commit the
+redacted file; `npx plugin-kit record --check` must pass. Never commit a real company, person, key or token.
+
+## The contract pin
+
+`package.json` pins the contract to `github:we-the-rebel-alliance/plugin-contract#v0.0.0`, and `package-lock.json`
+resolves it over `git+ssh`. CI rewrites that URL to HTTPS because a runner has no SSH key. Move the pin to the
+contract's next release tag; never follow a branch, and never copy a contract module into this repository.
+
+## Contributing
+
+[CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/CONTRIBUTING.md) has the pull
+request rules, the manifest-first order for a new capability and the release steps.
