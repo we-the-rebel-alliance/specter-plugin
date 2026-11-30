@@ -36,8 +36,8 @@ endorsed by it.
 - **Consumes:** `plugin-contract` `v0.0.0`, pinned in `package-lock.json` at commit
   `f7f0e011f6c036766e721ead9d4d902587e04c44`; OpenCode's public `@opencode/plugin` 2.4.1 API; Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
-- **Run by:** the OpenCode hosts that install it: the team host that pins the release, and a person's own OpenCode,
-  each from a release tag. `deploy` does not run it.
+- **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
+  `deploy` does not run it.
 
 ## Highlights
 

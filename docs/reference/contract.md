@@ -45,5 +45,5 @@ No other repository is a source; the plugin bundles what it uses into `dist/inde
 
 ## Run by
 
-The OpenCode hosts that install it: the team host that pins the release, and a person's own OpenCode, each from a
-release tag. `deploy` does not run it.
+The OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag. `deploy` does
+not run it.
