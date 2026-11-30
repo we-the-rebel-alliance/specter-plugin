@@ -14,7 +14,10 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
 /** The README's sections, in the standard's order. */
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+
+/** The contract's five lines, in the standard's order. */
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
 /** The standard's legacy words, and what each one is. */
 const LEGACY: readonly (readonly [RegExp, string])[] = [
@@ -88,6 +91,25 @@ describe("the repository style", () => {
       return at
     })
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+
+  test("the README states the contract in its five lines, each saying something", () => {
+    const readme = read("README.md").replace(/<!--.*?-->/gsu, "")
+    const section = /^##\s+Contract\s*$(.*?)(?=^##\s|(?![\s\S]))/msu.exec(readme)?.[1] ?? ""
+    for (const label of CONTRACT) {
+      const line = new RegExp(`^\\s*[-*]\\s+\\*\\*${label}:\\*\\*(.*)$`, "mu").exec(section)
+      expect(line, `the contract has no **${label}:** line`).not.toBeNull()
+      expect(line?.[1]?.trim(), `the contract's **${label}:** line says nothing`).not.toBe("")
+    }
+  })
+
+  test("the docs site states the contract in full, under Reference", () => {
+    const page = read("docs/reference/contract.md")
+    const heads = [...page.matchAll(/^##\s+(.+)$/gmu)].map((match) => match[1]?.trim().toLowerCase() ?? "")
+    for (const label of CONTRACT) {
+      expect(heads, `the contract page has no \`## ${label}\` section`).toContain(label.toLowerCase())
+    }
+    expect(read("mkdocs.yml")).toContain("- Contract: reference/contract.md")
   })
 
   test("the README says nothing that happened", () => {

@@ -22,6 +22,23 @@ endorsed by it.
 - Pass Specter's own MCP tools through, one server and one OAuth sign-in per person.
 - Report each alias's state and the one next step with `status`, and the team key's owner with `probe`.
 
+## Contract
+
+- **For:** a person at a venture or growth firm that uses Specter and works in OpenCode: the firm's deal data in an
+  agent's hands, with company profiles and IDs resolved from a domain, the saved company searches the team keeps, and a
+  cursor-based feed of companies added to one saved search.
+- **Not for:** Specter's own service, data or MCP catalogue: Specter owns and holds them. Not for the plugin plumbing:
+  `plugin-contract` holds the manifest, register and accounts. Not for the agent host: OpenCode runs it. The plugin adds
+  no write of its own.
+- **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
+  the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
+  `>=2.4.1 <2.5.0`, tested on 2.4.1. Nothing is published to npm.
+- **Consumes:** `plugin-contract` `v0.0.0`, pinned in `package-lock.json` at commit
+  `f7f0e011f6c036766e721ead9d4d902587e04c44`; OpenCode's public `@opencode/plugin` 2.4.1 API; Specter's REST API v1 at
+  `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
+- **Run by:** the OpenCode hosts that install it: the team host that pins the release, and a person's own OpenCode,
+  each from a release tag. `deploy` does not run it.
+
 ## Highlights
 
 - **Specter's tools, unchanged.** Its MCP tools are the vendor's own and appear under the same `specter` namespace, per
@@ -58,8 +75,8 @@ The pages below build with `mkdocs build --strict` in CI and publish to GitHub P
   [quick start](docs/getting-started/quickstart.md), and [configuration](docs/configuration.md).
 - **Guides:** [accounts](docs/accounts.md), [automations](docs/automations.md) and
   [troubleshooting](docs/guides/troubleshooting.md).
-- **Reference:** [capabilities](docs/capabilities.md), [errors](docs/reference/errors.md) and
-  [security](docs/reference/security.md).
+- **Reference:** [capabilities](docs/capabilities.md), [contract](docs/reference/contract.md),
+  [errors](docs/reference/errors.md) and [security](docs/reference/security.md).
 - **Development:** [architecture](docs/development/architecture.md), [testing](docs/development/testing.md),
   [CI](docs/development/ci.md) and [release](docs/development/release.md).
 

@@ -1,0 +1,49 @@
+# Contract
+
+Unofficial plugin. Not affiliated with Specter.
+
+What this repository is for, what it publishes and consumes, and who runs it. The
+[README](https://github.com/we-the-rebel-alliance/specter-plugin#contract) states the five lines; this page says the same
+in full.
+
+## For
+
+A person at a venture or growth firm that uses Specter and works in OpenCode, who wants the firm's deal data in an
+agent's hands. The plugin resolves 1 to 50 company domains to Specter company IDs, reads a company profile, lists the
+saved company searches shared with the team's API key, pages through one search's matches, and follows the companies
+added to one saved company search as a cursor-based feed for an automation. Several people or firms stay apart, one
+account alias each.
+
+## Not for
+
+Specter's own service, its deal data and its MCP catalogue: Specter owns them, and this plugin only reaches them. The
+plugin holds no sign-in of its own: each person signs in to Specter's hosted MCP server through OpenCode's OAuth, and the
+team API key stays in OpenCode and is read at call time. It is not the plugin plumbing: `plugin-contract` holds the
+manifest, register and accounts modules it builds on. It is not the agent host: OpenCode provides that. The plugin adds
+no write of its own; Specter's own MCP tools keep whatever class Specter gives them, and this plugin classifies all of
+them as write until a live capture records the catalogue.
+
+## Publishes
+
+A GitHub Release for each tag `v<version>` on a `master` commit whose CI passed. The release carries the package tarball
+with the committed `dist/index.js`, the two skills and the assets; `conformance.json`; and `SHA256SUMS`. Nothing is
+published to npm: a consumer pins the tag.
+
+The plugin's API is plugin-contract wire version 1, the manifest's `capabilities.version`. It runs on OpenCode
+`>=2.4.1 <2.5.0`, tested on 2.4.1, and the `specter.saved` source carries its `x-specter/company` records.
+
+## Consumes
+
+- `plugin-contract` `v0.0.0`, the version `package.json` pins, resolved in `package-lock.json` at commit
+  `f7f0e011f6c036766e721ead9d4d902587e04c44`.
+- OpenCode's public `@opencode/plugin` 2.4.1 API, pinned to 2.4.1 in `package.json`.
+- Specter's REST API v1 at `https://app.tryspecter.com/api/v1`, and Specter's hosted MCP server at
+  `https://mcp.tryspecter.com/mcp`. Neither has a release of ours to pin: the API version is in the path, and the MCP
+  server is the vendor's own.
+
+No other repository is a source; the plugin bundles what it uses into `dist/index.js` and has no runtime dependency.
+
+## Run by
+
+The OpenCode hosts that install it: the team host that pins the release, and a person's own OpenCode, each from a
+release tag. `deploy` does not run it.
