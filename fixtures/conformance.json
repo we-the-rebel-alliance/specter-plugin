@@ -289,7 +289,7 @@
     "emitted": [],
     "status": {
       "name": "specter",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "host": {
         "version": "2.4.1",
         "range": ">=2.4.1 <2.5.0",
