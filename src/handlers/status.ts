@@ -1,10 +1,11 @@
 // `status`: the contract's one status answer, from OpenCode's own state. `statusAnswer` assembles the shape, so this
-// handler keeps no state of its own: it passes the manifest, the versions, each alias's state, setup's problems, and the
-// agents whose rules no longer give every generated rule its effect.
+// handler passes the manifest, the versions, each alias's state, setup's problems, and the agents whose rules no longer
+// give every generated rule its effect. It gives every status list to the contract's account recorder, so a changed
+// account writes its one event.
 //
 // It makes no upstream call: the MCP server states are OpenCode's, and the team key's presence is the integration's.
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
-import { type AccountSignal, type AccountStatus, accountName, accountsOf, accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { type AccountSignal, type AccountStatus, accountName, accountsOf, accountStatuses, createAccountTelemetry, redactReason, STATUS_SCHEMA, statusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { EMPTY } from "./schemas.js"
 import type { HandlerDeps, ServerView } from "./types.js"
 
@@ -28,6 +29,9 @@ function signalOf(name: string, server: ServerView | undefined): AccountSignal {
 const line = (text: string): string => redactReason(text)
 
 export function createStatusHandler(deps: HandlerDeps) {
+  // One recorder for the handler's life: every status list goes to it, so a changed account writes its one event and a
+  // repeated state writes none.
+  const telemetry = createAccountTelemetry(deps.manifest, { version: deps.version })
   return {
     description: "Read the plugin's state: its host range, each Specter account alias, and the agents whose rules no longer hold.",
     input: EMPTY,
@@ -56,6 +60,7 @@ export function createStatusHandler(deps: HandlerDeps) {
           )
         : []
       if (!plan.ok) problems.push(...plan.problems.map((problem) => line(`OPTIONS_INVALID: ${problem}`)))
+      telemetry.record(accounts)
 
       // An unreadable agent list is unknown, never zero: `statusAnswer` adds the failed result as a problem, and its
       // list stays empty rather than a zero the handler did not read.
