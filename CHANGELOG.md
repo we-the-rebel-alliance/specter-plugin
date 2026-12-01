@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+The plugin runs on plugin-contract v0.1.1. No change below breaks an install.
+
+- `status` records each alias's state with the contract's account telemetry: `account.signed_in.v1` when an account
+  becomes ready, `account.signed_out.v1` when a ready account needs a new sign-in, and `account.needs_sign_in.v1` for
+  one that has never signed in.
+- The `cross-spawn` command-injection advisory, GHSA-ghv9-86vm-4v8m, is resolved: the lockfile holds 7.1.2 through the
+  manifest's `overrides`.
+- The release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person
+  downloads.
+
 ## 0.0.1 (2026-12-01)
 
 The plugin's code is unchanged.

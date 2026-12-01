@@ -13,10 +13,10 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.1
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.2
 ```
 
-`v0.0.1` is the latest release. Restart OpenCode so the plugin's setup runs.
+`v0.0.2` is the latest release. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -37,7 +37,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.1",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.2",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
