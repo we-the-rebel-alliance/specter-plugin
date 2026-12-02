@@ -60,7 +60,8 @@ Versions follow semantic versioning. The first release is `v0.0.0`. Releases are
 `npx plugin-kit release 0.0.0` on a clean, level `master`, and CI publishes the GitHub release on the tag with `dist/`,
 `SHA256SUMS` and the conformance report. Never push a tag yourself.
 
-CI is two jobs on the organisation's `boxd-public` runner: `docs` builds the site with `mkdocs build --strict`, and
-`ci` runs `npm ci --ignore-scripts` and `npm run check` after it. `ci` is the required check and reads the `docs`
-result, so a site that does not build fails the gate. [docs/development/ci.md](docs/development/ci.md) has the
-workflows, and `docs/` is the documentation site's source.
+CI runs on the organisation's `boxd-public` runners. The `plugin` job calls the organisation's reusable plugin
+workflow: lint, typecheck, the committed bundle, the unit tests, `plugin-kit check`, the generated-doc check, the docs
+site, actionlint and an install smoke test. `conformance`, `host` and `pack` run as their own jobs, and `ci` is the one
+required check, passing only when all four did. [docs/development/ci.md](docs/development/ci.md) has the workflows, and
+`docs/` is the documentation site's source.
