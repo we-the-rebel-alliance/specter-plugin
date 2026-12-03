@@ -1,5 +1,5 @@
 site_name: specter-plugin
-site_description: "Specter deal data for an agent: company profiles, saved searches and a saved-search feed, with Specter's own MCP tools passed through."
+site_description: "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools"
 site_url: https://we-the-rebel-alliance.github.io/specter-plugin/
 repo_url: https://github.com/we-the-rebel-alliance/specter-plugin
 repo_name: specter-plugin

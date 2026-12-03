@@ -1,12 +1,13 @@
 name: docs
 
-# Publishes the documentation site to GitHub Pages. The build runs on every push to master that touches the site, and
-# on a manual run; the deploy runs only on a push to master, so a manual run from another branch builds and stops. The
-# `docs` job in ci.yml builds the site strictly for a pull request, and `ci` needs it.
+# Builds the documentation site on every push to master that touches it, and on a manual run, through the
+# organisation's reusable Pages publish, and deploys it only from a push to master: the reusable workflow's deploy job
+# carries that condition, so a manual run from another branch builds and stops.
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
     paths:
       - "docs/**"
       - "mkdocs.yml"
@@ -21,45 +22,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: build
-    runs-on: boxd-public
-    timeout-minutes: 15
-    # The pages scope is the one `actions/configure-pages` reads the site with, and the references' shape grants it as
-    # write; the build's own steps need nothing beyond contents: read.
+  pages:
+    name: pages
+    # The build reads the site and the deploy writes a page; a called workflow cannot hold more than its caller grants.
     permissions:
       contents: read
       pages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the documentation dependencies
-        run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
-      - name: Build the site
-        run: .venv/bin/mkdocs build --strict
-      - name: Configure GitHub Pages
-        if: github.ref == 'refs/heads/master'
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - name: Upload the site
-        if: github.ref == 'refs/heads/master'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
-
-  deploy:
-    name: deploy
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: boxd-public
-    timeout-minutes: 15
-    permissions:
-      pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy the site
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    with:
+      runner: boxd-public
