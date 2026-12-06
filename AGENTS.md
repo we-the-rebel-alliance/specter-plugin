@@ -30,7 +30,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | Command | Does |
 |---|---|
 | `npm ci --ignore-scripts` | installs dev tooling only; there are no runtime dependencies |
-| `npm run check` | every stage: typecheck, build, unit, conformance fixtures, host, pack, `plugin-kit check` |
+| `npm run check` | every stage: lint, typecheck, build, unit, conformance fixtures, host, pack, `plugin-kit check`, brand guard, generated-doc check |
 | `npm run typecheck` | `tsc` over `src/` and the tests |
 | `npm run bundle` | one self-contained `dist/index.js`, and the `NOTICE` check; the committed `dist/` must match |
 | `npm test` | the unit tests |
@@ -38,6 +38,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | `npm run test:host` | the built bundle in the real embedded OpenCode 2.4.1 host |
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run test:kit` | `plugin-kit check`: conformance, T0/T1, docs drift, forbidden, doc files, bundled kit |
+| `npm run brand:check` | the brand guard, self-test first: no product name in a runtime path or its code |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
 | `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 
@@ -55,6 +56,8 @@ src/handlers/            one handler per method, plus the shared schemas
 src/provider/            the REST client, records, the saved-search cursor, and the one place a URL is named
 scripts/build.mjs        the one esbuild bundle
 scripts/check.mjs        the stages above, in order
+scripts/brand-guard.mjs  the runtime brand guard, with its --self-test
+scripts/brand-allowlist.json  the allowlist, empty until a wire name must stay
 mkdocs.yml               the Material theme and the nav for the docs site
 docs/                    index, getting started, guides, reference and development; the generated pages stay at docs/
 test/unit/               handlers, provider, request, errors, options, skills, accounts, the repository style
@@ -65,9 +68,9 @@ test/support/            the invented Specter and the fixture helpers
 fixtures/conformance.json  two synthetic accounts, recorded and redacted
 ```
 
-There are no shared kit scripts. `scripts/` holds only this plugin's build and check; `plugin-kit` owns conformance,
-generated docs, the forbidden scan and the doc file set. The manifest's `icons` are the one icon declaration, and
-`plugin-kit check` validates the manifest.
+There are no shared kit scripts. `scripts/` holds this plugin's build, check, brand guard and its empty
+`brand-allowlist.json`; `plugin-kit` owns conformance, generated docs, the forbidden scan and the doc file set. The
+manifest's `icons` are the one icon declaration, and `plugin-kit check` validates the manifest.
 
 ## Rules
 
@@ -95,7 +98,7 @@ generated docs, the forbidden scan and the doc file set. The manifest's `icons` 
 
 - **Gate the host first.** `assertHost(ctx, manifest)` reads `ctx.app.version` and refuses an untested release with
   `HOST_UNTESTED`, unless `options.allowUntestedHost` is true.
-- **One register call.** `register(ctx, manifest, handlers)` wires doors 1–3, applies the access rules and builds the bus.
+- **One register call.** `register(ctx, manifest, handlers)` wires doors 1, 2 and 3, applies the access rules and builds the bus.
   Do not call `ctx.rpc.register`, add a tool yourself or evaluate a permission rule.
 - **Answer status with `statusAnswer`.** It takes the manifest, the installed and host versions, the account states, the
   problems setup recorded and `await call.unguardedAgents()`, and builds the `STATUS_SCHEMA` answer. Keep no state between

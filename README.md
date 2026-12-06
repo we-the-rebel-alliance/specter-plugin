@@ -61,7 +61,7 @@ endorsed by it.
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -90,11 +90,11 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, the generated-doc
-drift check and `plugin-kit check`. CI calls the organisation's reusable plugin workflow for lint, typecheck, the
-committed `dist/`, the unit tests, `plugin-kit check`, the generated-doc check, the docs site, actionlint and an
-install smoke test, then runs conformance, host and pack as their own jobs; `ci` is the one required check.
-[CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
+`npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, `plugin-kit check`,
+the brand guard and the generated-doc drift check. CI calls the organisation's reusable plugin workflow for lint,
+typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the generated-doc check, the docs site, actionlint
+and an install smoke test, then runs conformance, host, pack, docs and brand as their own jobs; `ci` is the one required
+check. [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
 
 ## Release
 

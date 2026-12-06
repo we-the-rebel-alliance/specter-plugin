@@ -15,12 +15,15 @@ The plugin's gate is the organisation's reusable plugin workflow, called as the 
 | `conformance` | `npm run conformance`: replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
 | `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.4.1 host, against a loopback fake. |
 | `pack` | `npm run test:pack`: packs the tarball and imports its server entry. |
-| `ci` | the one required check: it passes only when `plugin`, `conformance`, `host` and `pack` all passed. |
+| `docs` | installs `docs/requirements.txt`, builds the site with `mkdocs build --strict`, and checks that it carries the OpenMono and Inter faces and asks no font host. |
+| `brand` | `npm run brand:check`: `scripts/brand-guard.mjs --self-test`, then the guard over every tracked runtime path and its code. A planted name, a stale allowlist entry or a product name in a path fails. |
+| `ci` | the one required check: it passes only when every job it needs passed. |
 
 `conformance`, `host` and `pack` are the three steps of the old `check` script that the reusable workflow does not run.
-The calling job is not named `ci`, because a called workflow reports its checks as `<caller> / <callee>`, and the
-organisation's ruleset requires a check named exactly `ci`; the top-level `ci` job carries that name and carries
-`if: always()`, so a failed or skipped job is a red check and not an absent one.
+`docs` and `brand` are the two checks the reusable workflow leaves to the repository: the faces it ships and the
+brand guard. The calling job is not named `ci`, because a called workflow reports its checks as
+`<caller> / <callee>`, and the organisation's ruleset requires a check named exactly `ci`; the top-level `ci` job
+carries that name and carries `if: always()`, so a failed or skipped job is a red check and not an absent one.
 
 The workflow runs on `pull_request`, on a push to `master`, and on `merge_group`, so the merge queue waits for the same
 gate. Its concurrency group cancels a superseded pull request run but never a push to `master`. The gate is the same one
@@ -31,9 +34,11 @@ a person runs locally with `npm ci --ignore-scripts && npm run check`; see [test
 - `release` runs on a tag `v*` and calls `reusable-plugin-release.yml`. It checks that the tag is on `master` and names
   `package.json`'s version, runs `plugin-kit check` against the committed `dist/`, packs the tarball with the
   conformance report and bare-name `SHA256SUMS`, and creates the non-draft GitHub Release. See [release](release.md).
-- `docs` runs on a push to `master` that touches the site, and on a manual run, and calls
-  `reusable-docs-publish.yml`. It builds the site strictly and publishes it to GitHub Pages. The deploy job runs only on
-  a push to `master`, so a manual run from another branch builds and stops. Pages is on for this repository.
+- `docs` runs on a push to `master` that touches the site, and on a manual run. It installs `docs/requirements.txt`,
+  builds the site strictly, checks the faces it ships, and publishes it to GitHub Pages with
+  `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages`, each pinned by commit. The
+  deploy job runs only on a push to `master`, so a manual run from another branch builds and stops. Pages is on for
+  this repository.
 
 ## Pull requests
 

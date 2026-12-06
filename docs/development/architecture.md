@@ -13,14 +13,16 @@ Unofficial plugin. Not affiliated with Specter.
 | Provider | `src/provider/` | The REST client (`request.ts`), Specter's records and previews (`companies.ts`), the saved-search cursor and gap (`saved.ts`), the client (`specter.ts`), and the one place its addresses and headers are named (`endpoints.ts`). |
 | Skills | `src/skills.ts` | Reads `skills/<id>/SKILL.md`, parses its frontmatter as YAML (block scalars included) and validates the name, description and body; setup calls `registerSkills(ctx)` once, which registers every skill through `ctx.skill.transform` and returns the disposer. |
 
-`src/index.ts` wires doors 1–3 through `register(ctx, manifest, handlers)`; no handler adds a tool, registers an RPC method,
+`src/index.ts` wires doors 1, 2 and 3 through `register(ctx, manifest, handlers)`; no handler adds a tool, registers an RPC method,
 evaluates a permission rule or checks an account. `register` validates every input and answer, resolves `account`, calls
 `ctx.permission.assert` once per call, applies the generated access rules and builds the bus from its one RPC registration.
 The gate asserts the method's action `<name>.<method>` and every operation the manifest declares on
 `<alias>:<operation>`; the handlers rely on that one gate and do not assert again.
 
 The manifest declares no bus events. The pass-through MCP tools are the vendor's own; this plugin makes no provider write,
-and a nudge after one would need a per-request hook, which the standard bans, so no `changed` event is declared.
+and a nudge after one would need a per-request hook, which the standard bans, so no `changed` event is declared. The
+manifest's `actions` stays empty for the same reason: a pass-through `mcp:*` tool lives in `methods`, and the plugin has
+no preview and commit method for an action to name.
 
 ## Accounts and sign-ins
 
@@ -57,6 +59,6 @@ No private host module and no internal import.
 `scripts/build.mjs` bundles `src/index.ts` into one self-contained ESM file, `dist/index.js`, leaving only
 `@opencode/plugin` and Node built-ins external. The contract is a devDependency and is bundled; the kit is never bundled.
 `dist/` is committed, because an OpenCode install of the tag runs no build: regenerate it with `npm run bundle`, and CI
-runs `npm run bundle && git diff --exit-code dist/` so a stale bundle fails. `scripts/check.mjs` runs the plugin's
-typecheck, bundle, unit and conformance-fixture suites, the real 2.4.1 host suite, the pack suite and
-`plugin-kit check`.
+runs `npm run bundle && git diff --exit-code dist/` so a stale bundle fails. `scripts/check.mjs` runs the plugin's lint,
+typecheck, bundle, unit and conformance-fixture suites, the real 2.4.1 host suite, the pack suite, `plugin-kit check`,
+the brand guard and the generated-doc check.

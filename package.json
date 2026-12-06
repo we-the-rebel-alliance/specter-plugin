@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/specter-plugin",
-  "version": "0.0.2",
+  "version": "0.0.0",
   "private": true,
   "description": "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools",
   "homepage": "https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/README.md",
@@ -31,6 +31,7 @@
     "test:host": "node scripts/check.mjs host",
     "test:pack": "node scripts/check.mjs pack",
     "test:kit": "node scripts/check.mjs kit",
+    "brand:check": "node scripts/check.mjs brand",
     "docs": "plugin-kit docs",
     "docs:check": "plugin-kit docs --check"
   },

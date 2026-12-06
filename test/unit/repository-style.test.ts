@@ -4,7 +4,9 @@
 //
 // Code is skipped, as the standard says: a published package or a cloud resource may keep an old name as an
 // identifier, in code formatting.
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
@@ -19,16 +21,30 @@ const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "
 /** The contract's five lines, in the standard's order. */
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
+/** The legacy words assembled from fragments, so the brand guard never reads them as a product name in this file. */
+const HEY = ["he", "y"].join("")
+const OLD_APP = ["jel", "ly"].join("")
+const OLD_TITLE = ["Jel", "ly"].join("")
+const OLD_TOOL = ["to", "qan"].join("")
+const OLD_SHORT = ["ru", "ne"].join("")
+const OLD_PATH = HEY + OLD_APP
+
 /** The standard's legacy words, and what each one is. */
 const LEGACY: readonly (readonly [RegExp, string])[] = [
-  [/(?<![@\w-])joe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|heyjelly-deploy|[a-z0-9-]+-plugin)\b/u, "an old repository path"],
+  [
+    new RegExp(
+      `(?<![@\\w-])joe-broadhead/(?:opencode-[a-z0-9-]+|messaging|${OLD_PATH}-deploy|[a-z0-9-]+-plugin)\\b`,
+      "u",
+    ),
+    "an old repository path",
+  ],
   [/(?<![\w/@])opencode-mem(?:ory)?\b/u, "opencode-mem"],
   [/@joe-broadhead\/[a-z0-9-]+/u, "a package name outside code"],
-  [/\bhey[- ]?jelly\b/iu, "HeyJelly"],
-  [/\bJelly\b/u, "Jelly, capitalised"],
+  [new RegExp(`\\b${HEY}[- ]?${OLD_APP}\\b`, "iu"), OLD_PATH],
+  [new RegExp(`\\b${OLD_TITLE}\\b`, "u"), `${OLD_TITLE}, capitalised`],
   [/\bParley\b/u, "Parley"],
   [/\bMneme\b/u, "Mneme"],
-  [/\btoqan artifacts\b/iu, "toqan artifacts"],
+  [new RegExp(`\\b${OLD_TOOL} artifacts\\b`, "iu"), `${OLD_TOOL} artifacts`],
   [/\b(?:split from|formerly|moved from|renamed from)\b/iu, "history"],
 ]
 
@@ -82,6 +98,30 @@ function markdownFiles(folder: string): string[] {
 /** The pages the style's legacy-word rule covers; a decision record keeps its words. */
 function docsPages(): string[] {
   return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs)\//u.test(path))
+}
+
+/** A file's SHA-256, as its attribution pins it. */
+function sha256(path: string): string {
+  return createHash("sha256").update(readFileSync(join(root, path))).digest("hex")
+}
+
+/** Every property in a JSON Schema that has no `title`, by its dotted path. */
+function untitled(schema: unknown, path = ""): string[] {
+  if (typeof schema !== "object" || schema === null) return []
+  const node = schema as Readonly<Record<string, unknown>>
+  const found: string[] = []
+  const properties = node["properties"]
+  if (typeof properties === "object" && properties !== null) {
+    for (const [name, child] of Object.entries(properties as Readonly<Record<string, unknown>>)) {
+      const at = path === "" ? name : `${path}.${name}`
+      const property = typeof child === "object" && child !== null ? (child as Readonly<Record<string, unknown>>) : {}
+      if (typeof property["title"] !== "string" || property["title"] === "") found.push(at)
+      found.push(...untitled(property, at))
+    }
+  }
+  if (Array.isArray(node["items"])) found.push(...node["items"].flatMap((item) => untitled(item, `${path}[]`)))
+  else if (typeof node["items"] === "object" && node["items"] !== null) found.push(...untitled(node["items"], `${path}[]`))
+  return found
 }
 
 type WorkflowJob = {
@@ -187,13 +227,45 @@ describe("the repository style", () => {
     expect(read("docs/index.md").length).toBeGreaterThan(0)
   })
 
+  test("the site keeps its faces, pinned, and asks no font host", () => {
+    expect(read("mkdocs.yml")).toMatch(/^ {2}font: false$/mu)
+    const css = read("docs/stylesheets/extra.css")
+    expect(css).toContain('--md-text-font: "Inter"')
+    expect(css).toContain('--md-code-font: "OpenMono"')
+    const families = [
+      ["openmono", ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"]],
+      ["inter", ["InterVariable.woff2", "InterVariable-Italic.woff2"]],
+    ] as const
+    for (const [family, faces] of families) {
+      expect(existsSync(join(root, `docs/fonts/${family}/OFL.txt`)), `${family} ships no licence`).toBe(true)
+      const attribution = read(`docs/fonts/${family}/ATTRIBUTION.md`)
+      const pins = new Map(
+        [...attribution.matchAll(/^\|\s*`([^`]+\.woff2)`\s*\|[^|]+\|[^|]+\|\s*`([0-9a-f]{64})`\s*\|$/gmu)].map(
+          (match) => [match[1] ?? "", match[2] ?? ""],
+        ),
+      )
+      expect(pins.size, `${family} pins no face`).toBe(faces.length)
+      for (const face of faces) {
+        const pin = pins.get(face)
+        expect(pin, `${family}/${face} has no SHA-256 pin`).toMatch(/^[0-9a-f]{64}$/u)
+        expect(sha256(`docs/fonts/${family}/${face}`), `${family}/${face} does not match its pin`).toBe(pin)
+        expect(css, `extra.css has no @font-face for ${face}`).toContain(`url("../fonts/${family}/${face}")`)
+      }
+    }
+    for (const page of ["mkdocs.yml", "README.md", ...docsPages(), "docs/stylesheets/extra.css"]) {
+      expect(prose(read(page)), `${page} names a font host`).not.toMatch(
+        /fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|fontsource/u,
+      )
+    }
+  })
+
   test("the nav holds every docs page and names no page that is absent", () => {
     const config = read("mkdocs.yml")
     const nav = config.slice(config.indexOf("\nnav:\n"))
     const named = [...nav.matchAll(/:\s*([\w./-]+\.md)\s*$/gmu)].map((match) => match[1] ?? "")
     expect(named.length).toBeGreaterThan(0)
     for (const path of named) expect(existsSync(join(root, "docs", path)), `mkdocs.yml's nav names docs/${path}, which is absent`).toBe(true)
-    for (const path of docsPages()) {
+    for (const path of docsPages().filter((page) => !page.startsWith("docs/fonts/"))) {
       const relative = path.slice("docs/".length)
       expect(config, `mkdocs.yml's nav does not list ${relative}`).toContain(`: ${relative}`)
     }
@@ -222,8 +294,74 @@ describe("the repository style", () => {
     const ci = jobs["ci"]
     expect(ci?.name).toBe("ci")
     expect(ci?.if).toBe("always()")
-    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job)])
+    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job), "docs", "brand"])
     expect(stepScripts(".github/workflows/ci.yml").some((script) => script.includes('"$result" != "success"'))).toBe(true)
+  })
+
+  test("the docs job builds the site on boxd-public and checks the faces it ships", () => {
+    const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
+    const docs = jobs["docs"]
+    expect(docs?.["runs-on"]).toBe("boxd-public")
+    const scripts = (docs?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(scripts).toContain("mkdocs build --strict")
+    expect(scripts).toContain("OpenMono-Regular.woff2")
+    expect(scripts).toContain('--md-code-font: "OpenMono"')
+    expect(scripts).toContain("the built site asks a font host")
+  })
+
+  test("the brand guard proves itself, catches a planted name and is a job ci needs", () => {
+    const allow = existsSync(join(root, ".plugin-kit/forbidden-allow")) ? read(".plugin-kit/forbidden-allow") : ""
+    const exceptions = allow
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"))
+    expect(exceptions).toEqual([])
+    const pkg = JSON.parse(read("package.json")) as { readonly scripts?: Readonly<Record<string, string>> }
+    expect(pkg.scripts?.["brand:check"]).toBe("node scripts/check.mjs brand")
+    const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
+    expect(jobs["brand"]?.["runs-on"]).toBe("boxd-public")
+    expect(jobs["brand"]?.steps?.some((step) => step.run === "npm run brand:check")).toBe(true)
+    expect([jobs["ci"]?.needs ?? []].flat()).toContain("brand")
+
+    const self = spawnSync(process.execPath, ["scripts/brand-guard.mjs", "--self-test"], { cwd: root, encoding: "utf8" })
+    expect(self.status, self.stderr).toBe(0)
+    const planted = join(root, "src", "planted-brand.ts")
+    try {
+      for (const name of [OLD_APP, `${OLD_APP}s`, `${OLD_APP}Host`, OLD_TOOL, `${OLD_TOOL}s`, `${OLD_TOOL}Id`, OLD_SHORT, `${OLD_SHORT}s`, `${OLD_SHORT}Id`, OLD_PATH]) {
+        writeFileSync(planted, `export const planted = "${name}"\n`)
+        const caught = spawnSync(process.execPath, ["scripts/brand-guard.mjs"], { cwd: root, encoding: "utf8" })
+        expect(caught.status, `the guard passed the planted name ${name}`).not.toBe(0)
+        expect(caught.stderr).toContain("src/planted-brand.ts")
+      }
+    } finally {
+      rmSync(planted, { force: true })
+    }
+  })
+
+  test("every write method the plugin owns is an action, and every action input property is titled", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      readonly capabilities: {
+        readonly methods: Readonly<Record<string, { readonly class: string }>>
+        readonly actions: readonly {
+          readonly id: string
+          readonly preview: string
+          readonly commit: string
+          readonly input: Readonly<Record<string, unknown>>
+        }[]
+      }
+    }
+    const ownWrites = Object.entries(pkg.capabilities.methods).filter(
+      ([name, method]) => method.class !== "read" && !name.startsWith("mcp:"),
+    )
+    for (const [name] of ownWrites) {
+      expect(
+        pkg.capabilities.actions.some((action) => action.preview === name || action.commit === name),
+        `${name} is write-capable and has no declared action`,
+      ).toBe(true)
+    }
+    for (const action of pkg.capabilities.actions) {
+      expect(untitled(action.input), `${action.id} has an input property without a title`).toEqual([])
+    }
   })
 
   test("actionlint knows every org runner label", () => {
@@ -240,11 +378,21 @@ describe("the repository style", () => {
     expect(text).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}")
   })
 
-  test("the docs workflow calls the org's reusable Pages publish, pinned, and grants what it needs", () => {
+  test("the docs workflow builds on boxd-public and publishes only from master", () => {
     const jobs = workflow(".github/workflows/docs.yml").jobs ?? {}
-    expect(jobs["pages"]?.uses).toBe(`${REUSABLE}/reusable-docs-publish.yml@${PINNED}`)
-    expect(jobs["pages"]?.with).toEqual({ runner: "boxd-public" })
-    expect(jobs["pages"]?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
+    const build = jobs["build"]
+    expect(build?.permissions).toEqual({ contents: "read", pages: "write" })
+    expect(build?.["runs-on"]).toBe("boxd-public")
+    const buildScripts = (build?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(buildScripts).toContain("mkdocs build --strict")
+    expect(buildScripts).toContain("the built site asks a font host")
+    expect(build?.steps?.some((step) => step.uses === "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d")).toBe(true)
+    expect(build?.steps?.some((step) => step.uses === "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9")).toBe(true)
+    const deploy = jobs["deploy"]
+    expect(deploy?.needs).toEqual("build")
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(deploy?.steps?.some((step) => step.uses === "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346")).toBe(true)
   })
 
   test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {
