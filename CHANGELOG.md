@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.0.2 (2026-12-01)
+## 0.0.0 (2026-12-06, release line 2)
+
+The plugin starts release line 2 at `v0.0.0` on the plugins `v0.0.0` wave, as the six core services did. Its methods,
+source, accounts and skills are the same as in the previous release line.
+
+- The release workflow calls the organisation's reusable plugin release, pinned to the reviewed commit, with
+  `runner: boxd-public` and `contents: write`. It publishes bare-filename `SHA256SUMS`, and nothing is published to npm.
+- The docs site sets code in self-hosted OpenMono 1.001 and normal text in self-hosted Inter 4.1, with both licences and
+  every face's SHA-256 pin in `docs/fonts/`.
+- The brand guard runs as its own CI job, and the required `ci` check needs it.
+- The only write-capable tools are Specter's pass-through MCP tools, so `capabilities.actions` stays empty as the
+  contract requires; they remain classified in `capabilities.methods` as `mcp:*`.
+
+## 0.0.2 (2026-12-01, release line 1)
 
 The plugin runs on plugin-contract v0.1.1. No change below breaks an install.
 
@@ -12,14 +25,14 @@ The plugin runs on plugin-contract v0.1.1. No change below breaks an install.
 - The release's `SHA256SUMS` names its files by bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person
   downloads.
 
-## 0.0.1 (2026-12-01)
+## 0.0.1 (2026-12-01, release line 1)
 
 The plugin's code is unchanged.
 
 - `README.md`: states what the plugin does, its contract, its highlights and a 30-second start, and pins `v0.0.1` in
   the install line.
 
-## 0.0.0 (2026-11-25)
+## 0.0.0 (2026-11-25, release line 1)
 
 The first release, on OpenCode `>=2.4.1 <2.5.0` (tested on 2.4.1) and plugin-contract v0.
 

@@ -29,8 +29,10 @@ One command, `scripts/check.mjs`, runs every stage in order and stops at the fir
 | `host` | The built plugin in an embedded OpenCode 2.4.1 host, against a loopback fake. |
 | `pack` | Packs the tarball, installs it with scripts disabled and imports the server entry. |
 | `kit` | `plugin-kit check`: conformance (T0 and T1), generated docs, forbidden patterns, the doc file set and the bundled-kit check. |
+| `forbidden` | `plugin-kit forbidden`: no product brand, main-branch link, secret or grant email. |
 
-`npm run test:kit` runs the `kit` stage alone. `npm run docs` regenerates the generated doc sections.
+`npm run test:kit` runs the `kit` stage alone, `npm run brand:check` the `forbidden` stage, and `npm run docs`
+regenerates the generated doc sections.
 
 Build the docs site as CI does:
 

@@ -38,6 +38,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | `npm run test:host` | the built bundle in the real embedded OpenCode 2.4.1 host |
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run test:kit` | `plugin-kit check`: conformance, T0/T1, docs drift, forbidden, doc files, bundled kit |
+| `npm run brand:check` | `plugin-kit forbidden`: no product brand, main-branch link, secret or grant email |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
 | `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 
@@ -95,7 +96,7 @@ generated docs, the forbidden scan and the doc file set. The manifest's `icons` 
 
 - **Gate the host first.** `assertHost(ctx, manifest)` reads `ctx.app.version` and refuses an untested release with
   `HOST_UNTESTED`, unless `options.allowUntestedHost` is true.
-- **One register call.** `register(ctx, manifest, handlers)` wires doors 1–3, applies the access rules and builds the bus.
+- **One register call.** `register(ctx, manifest, handlers)` wires doors 1, 2 and 3, applies the access rules and builds the bus.
   Do not call `ctx.rpc.register`, add a tool yourself or evaluate a permission rule.
 - **Answer status with `statusAnswer`.** It takes the manifest, the installed and host versions, the account states, the
   problems setup recorded and `await call.unguardedAgents()`, and builds the `STATUS_SCHEMA` answer. Keep no state between

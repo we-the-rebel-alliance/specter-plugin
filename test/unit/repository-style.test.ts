@@ -4,6 +4,7 @@
 //
 // Code is skipped, as the standard says: a published package or a cloud resource may keep an old name as an
 // identifier, in code formatting.
+import { createHash } from "node:crypto"
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -21,14 +22,11 @@ const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
 /** The standard's legacy words, and what each one is. */
 const LEGACY: readonly (readonly [RegExp, string])[] = [
-  [/(?<![@\w-])joe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|heyjelly-deploy|[a-z0-9-]+-plugin)\b/u, "an old repository path"],
+  [/(?<![@\w-])joe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|[a-z0-9-]+-plugin)\b/u, "an old repository path"],
   [/(?<![\w/@])opencode-mem(?:ory)?\b/u, "opencode-mem"],
   [/@joe-broadhead\/[a-z0-9-]+/u, "a package name outside code"],
-  [/\bhey[- ]?jelly\b/iu, "HeyJelly"],
-  [/\bJelly\b/u, "Jelly, capitalised"],
   [/\bParley\b/u, "Parley"],
   [/\bMneme\b/u, "Mneme"],
-  [/\btoqan artifacts\b/iu, "toqan artifacts"],
   [/\b(?:split from|formerly|moved from|renamed from)\b/iu, "history"],
 ]
 
@@ -79,9 +77,33 @@ function markdownFiles(folder: string): string[] {
   return found
 }
 
-/** The pages the style's legacy-word rule covers; a decision record keeps its words. */
+/** The pages the style's legacy-word rule covers; a decision record keeps its words, and a font ships with its licence. */
 function docsPages(): string[] {
-  return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs)\//u.test(path))
+  return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs|fonts)\//u.test(path))
+}
+
+/** A file's SHA-256, as its attribution pins it. */
+function sha256(path: string): string {
+  return createHash("sha256").update(readFileSync(join(root, path))).digest("hex")
+}
+
+/** Every property in a JSON Schema that has no `title`, by its dotted path. */
+function untitled(schema: unknown, path = ""): string[] {
+  if (typeof schema !== "object" || schema === null) return []
+  const node = schema as Readonly<Record<string, unknown>>
+  const found: string[] = []
+  const properties = node["properties"]
+  if (typeof properties === "object" && properties !== null) {
+    for (const [name, child] of Object.entries(properties as Readonly<Record<string, unknown>>)) {
+      const at = path === "" ? name : `${path}.${name}`
+      const property = typeof child === "object" && child !== null ? (child as Readonly<Record<string, unknown>>) : {}
+      if (typeof property["title"] !== "string" || property["title"] === "") found.push(at)
+      found.push(...untitled(property, at))
+    }
+  }
+  if (Array.isArray(node["items"])) found.push(...node["items"].flatMap((item) => untitled(item, `${path}[]`)))
+  else if (typeof node["items"] === "object" && node["items"] !== null) found.push(...untitled(node["items"], `${path}[]`))
+  return found
 }
 
 type WorkflowJob = {
@@ -187,6 +209,38 @@ describe("the repository style", () => {
     expect(read("docs/index.md").length).toBeGreaterThan(0)
   })
 
+  test("the site keeps its faces, pinned, and asks no font host", () => {
+    expect(read("mkdocs.yml")).toMatch(/^ {2}font: false$/mu)
+    const css = read("docs/stylesheets/extra.css")
+    expect(css).toContain('--md-text-font: "Inter"')
+    expect(css).toContain('--md-code-font: "OpenMono"')
+    const families = [
+      ["openmono", ["OpenMono-Regular.woff2", "OpenMono-Italic.woff2", "OpenMono-SemiBold.woff2", "OpenMono-Bold.woff2"]],
+      ["inter", ["InterVariable.woff2", "InterVariable-Italic.woff2"]],
+    ] as const
+    for (const [family, faces] of families) {
+      expect(existsSync(join(root, `docs/fonts/${family}/OFL.txt`)), `${family} ships no licence`).toBe(true)
+      const attribution = read(`docs/fonts/${family}/ATTRIBUTION.md`)
+      const pins = new Map(
+        [...attribution.matchAll(/^\|\s*`([^`]+\.woff2)`\s*\|[^|]+\|[^|]+\|\s*`([0-9a-f]{64})`\s*\|$/gmu)].map(
+          (match) => [match[1] ?? "", match[2] ?? ""],
+        ),
+      )
+      expect(pins.size, `${family} pins no face`).toBe(faces.length)
+      for (const face of faces) {
+        const pin = pins.get(face)
+        expect(pin, `${family}/${face} has no SHA-256 pin`).toMatch(/^[0-9a-f]{64}$/u)
+        expect(sha256(`docs/fonts/${family}/${face}`), `${family}/${face} does not match its pin`).toBe(pin)
+        expect(css, `extra.css has no @font-face for ${face}`).toContain(`url("../fonts/${family}/${face}")`)
+      }
+    }
+    for (const page of ["mkdocs.yml", "README.md", ...docsPages(), "docs/stylesheets/extra.css"]) {
+      expect(prose(read(page)), `${page} names a font host`).not.toMatch(
+        /fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|fontsource/u,
+      )
+    }
+  })
+
   test("the nav holds every docs page and names no page that is absent", () => {
     const config = read("mkdocs.yml")
     const nav = config.slice(config.indexOf("\nnav:\n"))
@@ -222,8 +276,60 @@ describe("the repository style", () => {
     const ci = jobs["ci"]
     expect(ci?.name).toBe("ci")
     expect(ci?.if).toBe("always()")
-    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job)])
+    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job), "docs", "brand"])
     expect(stepScripts(".github/workflows/ci.yml").some((script) => script.includes('"$result" != "success"'))).toBe(true)
+  })
+
+  test("the docs job builds the site on boxd-public and checks the faces it ships", () => {
+    const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
+    const docs = jobs["docs"]
+    expect(docs?.["runs-on"]).toBe("boxd-public")
+    const scripts = (docs?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(scripts).toContain("mkdocs build --strict")
+    expect(scripts).toContain("OpenMono-Regular.woff2")
+    expect(scripts).toContain('--md-code-font: "OpenMono"')
+    expect(scripts).toContain("the built site asks a font host")
+  })
+
+  test("the brand guard is a job ci needs, and the forbidden allow list holds no exception", () => {
+    const allow = existsSync(join(root, ".plugin-kit/forbidden-allow")) ? read(".plugin-kit/forbidden-allow") : ""
+    const exceptions = allow
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"))
+    expect(exceptions).toEqual([])
+    const pkg = JSON.parse(read("package.json")) as { readonly scripts?: Readonly<Record<string, string>> }
+    expect(pkg.scripts?.["brand:check"]).toBe("node scripts/check.mjs forbidden")
+    const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
+    expect(jobs["brand"]?.["runs-on"]).toBe("boxd-public")
+    expect(jobs["brand"]?.steps?.some((step) => step.run === "npm run brand:check")).toBe(true)
+    expect([jobs["ci"]?.needs ?? []].flat()).toContain("brand")
+  })
+
+  test("every write method the plugin owns is an action, and every action input property is titled", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      readonly capabilities: {
+        readonly methods: Readonly<Record<string, { readonly class: string }>>
+        readonly actions: readonly {
+          readonly id: string
+          readonly preview: string
+          readonly commit: string
+          readonly input: Readonly<Record<string, unknown>>
+        }[]
+      }
+    }
+    const ownWrites = Object.entries(pkg.capabilities.methods).filter(
+      ([name, method]) => method.class !== "read" && !name.startsWith("mcp:"),
+    )
+    for (const [name] of ownWrites) {
+      expect(
+        pkg.capabilities.actions.some((action) => action.preview === name || action.commit === name),
+        `${name} is write-capable and has no declared action`,
+      ).toBe(true)
+    }
+    for (const action of pkg.capabilities.actions) {
+      expect(untitled(action.input), `${action.id} has an input property without a title`).toEqual([])
+    }
   })
 
   test("actionlint knows every org runner label", () => {
