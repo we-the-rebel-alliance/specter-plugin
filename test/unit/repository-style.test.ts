@@ -346,11 +346,20 @@ describe("the repository style", () => {
     expect(text).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}")
   })
 
-  test("the docs workflow calls the org's reusable Pages publish, pinned, and grants what it needs", () => {
+  test("the docs workflow builds on boxd-public and publishes only from master", () => {
     const jobs = workflow(".github/workflows/docs.yml").jobs ?? {}
-    expect(jobs["pages"]?.uses).toBe(`${REUSABLE}/reusable-docs-publish.yml@${PINNED}`)
-    expect(jobs["pages"]?.with).toEqual({ runner: "boxd-public" })
-    expect(jobs["pages"]?.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" })
+    const build = jobs["build"]
+    expect(build?.["runs-on"]).toBe("boxd-public")
+    const buildScripts = (build?.steps ?? []).map((step) => step.run ?? "").join("\n")
+    expect(buildScripts).toContain("mkdocs build --strict")
+    expect(buildScripts).toContain("the built site asks a font host")
+    expect(build?.steps?.some((step) => step.uses === "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d")).toBe(true)
+    expect(build?.steps?.some((step) => step.uses === "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9")).toBe(true)
+    const deploy = jobs["deploy"]
+    expect(deploy?.needs).toEqual("build")
+    expect(deploy?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/master'")
+    expect(deploy?.permissions).toEqual({ pages: "write", "id-token": "write" })
+    expect(deploy?.steps?.some((step) => step.uses === "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346")).toBe(true)
   })
 
   test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {

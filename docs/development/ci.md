@@ -34,9 +34,11 @@ a person runs locally with `npm ci --ignore-scripts && npm run check`; see [test
 - `release` runs on a tag `v*` and calls `reusable-plugin-release.yml`. It checks that the tag is on `master` and names
   `package.json`'s version, runs `plugin-kit check` against the committed `dist/`, packs the tarball with the
   conformance report and bare-name `SHA256SUMS`, and creates the non-draft GitHub Release. See [release](release.md).
-- `docs` runs on a push to `master` that touches the site, and on a manual run, and calls
-  `reusable-docs-publish.yml`. It builds the site strictly and publishes it to GitHub Pages. The deploy job runs only on
-  a push to `master`, so a manual run from another branch builds and stops. Pages is on for this repository.
+- `docs` runs on a push to `master` that touches the site, and on a manual run. It installs `docs/requirements.txt`,
+  builds the site strictly, checks the faces it ships, and publishes it to GitHub Pages with
+  `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages`, each pinned by commit. The
+  deploy job runs only on a push to `master`, so a manual run from another branch builds and stops. Pages is on for
+  this repository.
 
 ## Pull requests
 
