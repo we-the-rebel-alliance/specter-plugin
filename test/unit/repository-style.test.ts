@@ -26,6 +26,7 @@ const HEY = ["he", "y"].join("")
 const OLD_APP = ["jel", "ly"].join("")
 const OLD_TITLE = ["Jel", "ly"].join("")
 const OLD_TOOL = ["to", "qan"].join("")
+const OLD_SHORT = ["ru", "ne"].join("")
 const OLD_PATH = HEY + OLD_APP
 
 /** The standard's legacy words, and what each one is. */
@@ -326,10 +327,12 @@ describe("the repository style", () => {
     expect(self.status, self.stderr).toBe(0)
     const planted = join(root, "src", "planted-brand.ts")
     try {
-      writeFileSync(planted, `export const planted = "${OLD_APP}"\n`)
-      const caught = spawnSync(process.execPath, ["scripts/brand-guard.mjs"], { cwd: root, encoding: "utf8" })
-      expect(caught.status, "the guard passed a planted runtime name").not.toBe(0)
-      expect(caught.stderr).toContain("src/planted-brand.ts")
+      for (const name of [OLD_APP, `${OLD_APP}s`, `${OLD_APP}Host`, OLD_TOOL, `${OLD_TOOL}s`, `${OLD_TOOL}Id`, OLD_SHORT, `${OLD_SHORT}s`, `${OLD_SHORT}Id`, OLD_PATH]) {
+        writeFileSync(planted, `export const planted = "${name}"\n`)
+        const caught = spawnSync(process.execPath, ["scripts/brand-guard.mjs"], { cwd: root, encoding: "utf8" })
+        expect(caught.status, `the guard passed the planted name ${name}`).not.toBe(0)
+        expect(caught.stderr).toContain("src/planted-brand.ts")
+      }
     } finally {
       rmSync(planted, { force: true })
     }

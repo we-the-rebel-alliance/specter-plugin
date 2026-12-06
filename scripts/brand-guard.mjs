@@ -3,13 +3,13 @@
  * The brand guard: a plugin is host-neutral, so no tracked runtime file names a product of ours.
  *
  *   node scripts/brand-guard.mjs              check the tree
- *   node scripts/brand-guard.mjs --self-test  prove the guard catches a planted name and a stale allowlist
- *                                             entry, and passes a clean file
+ *   node scripts/brand-guard.mjs --self-test  prove the guard catches a planted name in a path or its code, a
+ *                                             plural or a compound, and a stale allowlist entry, while a clean file
+ *                                             and an active entry pass
  *
  * A runtime file is source: not a test, a fixture, the docs, a script, CI config, history or build output. Each file is
  * read as its language writes it, so a name in a comment is not a name the product carries, while a name in a string, a
- * interpolated string or a regular expression is. The patterns are assembled from fragments, so this file carries no
- * banned name
+ * regex, a template or a JSX text is. The patterns are assembled from fragments, so this file carries no banned name
  * itself and needs no exemption from its own check.
  *
  * The allowlist is `scripts/brand-allowlist.json`, `{ allowed, removeIn }`, and it can only fall: a name the allowlist
@@ -24,8 +24,10 @@ const root = join(fileURLToPath(import.meta.url), "..", "..")
 
 /** The names, assembled from fragments so this file never writes one whole. */
 const APP = "jel" + "ly"
+const TOOL = "to" + "qan"
+const SHORT = "ru" + "ne"
 const HEYNAME = "he" + "y"
-const NAMES = Object.freeze([APP, "to" + "qan", "ru" + "ne", HEYNAME + APP])
+const NAMES = Object.freeze([APP, TOOL, SHORT])
 
 /** The directories a guard never reads: generated, installed, a tool's own state or history. */
 const OUTSIDE = new Set([
@@ -55,11 +57,17 @@ const RUNTIME = /\.(?:ts|tsx|js|jsx|mjs|cjs|rs|go|py|sql|html|sh|ya?ml|json|toml
 const HISTORY = /(?:^|\/)(?:CHANGELOG[^/]*|package-lock\.json|pnpm-lock\.ya?ml|yarn\.lock|bun\.lockb?)$/
 /** A test file sits beside the code it tests as well as under `test/`. */
 const TEST_FILE = /(?:[._-](?:test|spec)\.[^/]+|_test\.[^/]+|test_[^/]*\.py)$/
-/** A name at a word edge: a longer word passes, while the bare name, its plural and the hyphenated spellings fail. */
-const namePattern = (name) => new RegExp(`(^|[^A-Za-z0-9])${name}([^A-Za-z0-9]|$)`, "i")
+
+/**
+ * A brand token, as the repository check reads one: the name anywhere, with the plural, hyphen or compound it carries,
+ * so a camelCase identifier or a path with the name in it fails. One name is also an English word, so it must start a
+ * word: an unrelated longer word passes, while its plural and camelCase forms fail.
+ */
+const tokenPattern = (name) => new RegExp(`${name}[-\\w.+]*`, "i")
+const wordPattern = (name) => new RegExp(`(^|[^A-Za-z])${name}[-\\w.+]*`, "i")
 
 /** Each name with its pattern, in one place. */
-const PATTERNS = NAMES.map((name) => ({ name, pattern: namePattern(name) }))
+const PATTERNS = NAMES.map((name) => ({ name, pattern: name === SHORT ? wordPattern(name) : tokenPattern(name) }))
 
 /** A file's code with its comments dropped. A string keeps its text; a `//` inside one is not a comment. */
 function withoutComments(path, text) {
@@ -144,27 +152,29 @@ function runtimeFiles(scanRoot) {
   return found.sort()
 }
 
-/** Every name a file carries, in its path and in its code. */
-function findings(scanRoot, allowed = new Map()) {
+/** Every name a file carries, in its path and in its code, before the allowlist takes any of them away. */
+function matches(scanRoot) {
   const found = []
   for (const path of runtimeFiles(scanRoot)) {
-    const permit = allowed.get(path) ?? new Set()
-    for (const { name } of PATTERNS) {
-      if (namePattern(name).test(path) && !permit.has(name.toLowerCase())) found.push({ path, name, where: "its path" })
+    for (const { name, pattern } of PATTERNS) {
+      if (pattern.test(path)) found.push({ path, name, where: "its path" })
     }
     const text = readFileSync(join(scanRoot, path), "utf8")
     if (text.includes("\u0000")) continue
     withoutComments(path, text)
       .split("\n")
       .forEach((line, index) => {
-        for (const { name } of PATTERNS) {
-          if (namePattern(name).test(line) && !permit.has(name.toLowerCase())) {
-            found.push({ path, name, where: `line ${index + 1}` })
-          }
+        for (const { name, pattern } of PATTERNS) {
+          if (pattern.test(line)) found.push({ path, name, where: `line ${index + 1}` })
         }
       })
   }
   return found
+}
+
+/** The matches the allowlist does not hold. */
+function findings(found, allowed) {
+  return found.filter((item) => !(allowed.get(item.path)?.has(item.name) ?? false))
 }
 
 /** Whether a release is at or before a tree's own version. */
@@ -225,17 +235,19 @@ function allowlist(text, version) {
   return { allowed, problems }
 }
 
-/** What the allowlist names but the tree no longer carries: a file that is gone, or a name it no longer writes. */
+/** What the allowlist names but the raw matches no longer carry: a file that is gone, or a name it no longer writes. */
 function staleEntries(allowed, files, found) {
   const problems = []
-  const carried = new Set(found.map((item) => item.path))
+  const carried = new Set(found.map((item) => `${item.path}\u0000${item.name}`))
   for (const [path, names] of allowed) {
     if (!files.includes(path)) {
       problems.push(`scripts/brand-allowlist.json: \`${path}\` is named, but the tree has no such runtime file`)
       continue
     }
-    if (!carried.has(path)) {
-      for (const name of names) problems.push(`scripts/brand-allowlist.json: \`${path}\` allows \`${name}\`, which the file no longer writes`)
+    for (const name of names) {
+      if (!carried.has(`${path}\u0000${name}`)) {
+        problems.push(`scripts/brand-allowlist.json: \`${path}\` allows \`${name}\`, which the file no longer writes`)
+      }
     }
   }
   return problems
@@ -251,7 +263,7 @@ function report(found, problems) {
   return total
 }
 
-/** Prove the guard: a planted name fails, a stale allowlist entry fails, and a clean file passes. */
+/** Prove the guard: planted names in paths, plurals and compounds, an active entry, a stale entry, and a clean file. */
 function selfTest() {
   const base = join(root, ".brand-guard-self-test")
   const src = join(base, "src")
@@ -259,30 +271,71 @@ function selfTest() {
   try {
     mkdirSync(src, { recursive: true })
     writeFileSync(join(src, "clean.ts"), "export const note = 'a clean line'\n")
-    if (findings(base).length !== 0) {
+    if (matches(base).length !== 0) {
       console.error("brand-guard --self-test: a clean file was reported")
       failures += 1
     }
+
     for (const name of NAMES) {
-      writeFileSync(join(src, "planted.ts"), `export const name = "${name}"\n`)
-      if (!findings(base).some((item) => item.path === "src/planted.ts")) {
-        console.error(`brand-guard --self-test: the planted fragment ${name} was not caught`)
+      for (const planted of [name, `${name}s`, `${name}Id`]) {
+        writeFileSync(join(src, "planted.ts"), `export const name = "${planted}"\n`)
+        if (!matches(base).some((item) => item.path === "src/planted.ts" && item.name === name)) {
+          console.error(`brand-guard --self-test: the planted form ${planted} was not caught`)
+          failures += 1
+        }
+      }
+      const pathFile = `${name}Client.ts`
+      writeFileSync(join(src, pathFile), "export const note = 1\n")
+      if (!matches(base).some((item) => item.path === `src/${pathFile}` && item.name === name)) {
+        console.error(`brand-guard --self-test: the planted path ${pathFile} was not caught`)
         failures += 1
       }
+      rmSync(join(src, pathFile))
+    }
+    writeFileSync(join(src, "planted.ts"), `export const name = "${HEYNAME + APP}"\n`)
+    if (!matches(base).some((item) => item.path === "src/planted.ts")) {
+      console.error("brand-guard --self-test: a concatenated name was not caught")
+      failures += 1
     }
     rmSync(join(src, "planted.ts"))
+
     writeFileSync(join(src, "commented.ts"), `// a comment about ${NAMES[0]} is not a name the product carries\nexport const note = 1\n`)
-    if (findings(base).length !== 0) {
+    if (matches(base).length !== 0) {
       console.error("brand-guard --self-test: a name in a comment was reported")
       failures += 1
     }
-    const stale = allowlist(JSON.stringify({ allowed: { task: { "src/clean.ts": [NAMES[1]] } }, removeIn: { task: "9.9.9" } }), "0.0.0")
-    const staleProblems = staleEntries(stale.allowed, runtimeFiles(base), findings(base, stale.allowed))
-    if (staleProblems.length === 0) {
-      console.error("brand-guard --self-test: a stale allowlist entry was not caught")
+    rmSync(join(src, "commented.ts"))
+
+    writeFileSync(join(src, "allowed.ts"), `export const name = "${NAMES[1]}"\n`)
+    const active = allowlist(JSON.stringify({ allowed: { task: { "src/allowed.ts": [NAMES[1]] } }, removeIn: { task: "9.9.9" } }), "0.0.0")
+    const activeMatches = matches(base)
+    if (findings(activeMatches, active.allowed).length !== 0) {
+      console.error("brand-guard --self-test: an active allowlist entry was reported as a finding")
       failures += 1
     }
-    if (failures === 0) console.log("brand-guard --self-test: planted names are caught, a comment passes, a stale entry fails, and a clean file passes")
+    if (staleEntries(active.allowed, runtimeFiles(base), activeMatches).length !== 0) {
+      console.error("brand-guard --self-test: an active allowlist entry was reported as stale")
+      failures += 1
+    }
+    rmSync(join(src, "allowed.ts"))
+
+    writeFileSync(join(src, "mixed.ts"), `export const name = "${NAMES[1]}"\n`)
+    const mixed = allowlist(JSON.stringify({ allowed: { task: { "src/mixed.ts": [NAMES[0]] } }, removeIn: { task: "9.9.9" } }), "0.0.0")
+    const mixedMatches = matches(base)
+    if (!findings(mixedMatches, mixed.allowed).some((item) => item.path === "src/mixed.ts" && item.name === NAMES[1])) {
+      console.error("brand-guard --self-test: an unallowed name beside an allowlisted one was not caught")
+      failures += 1
+    }
+    if (!staleEntries(mixed.allowed, runtimeFiles(base), mixedMatches).some((problem) => problem.includes("src/mixed.ts") && problem.includes(NAMES[0]))) {
+      console.error("brand-guard --self-test: a stale entry beside another finding was not caught")
+      failures += 1
+    }
+
+    if (failures === 0) {
+      console.log(
+        "brand-guard --self-test: planted names in paths, plurals and compounds are caught, a comment passes, an active entry passes, a stale entry fails beside another finding, and a clean file passes",
+      )
+    }
   } finally {
     rmSync(base, { recursive: true, force: true })
   }
@@ -304,9 +357,9 @@ function main() {
   }
   const { allowed, problems } = allowlist(text, version)
   const files = runtimeFiles(root)
-  const found = findings(root, allowed)
+  const found = matches(root)
   problems.push(...staleEntries(allowed, files, found))
-  process.exitCode = report(found, problems) === 0 ? 0 : 1
+  process.exitCode = report(findings(found, allowed), problems) === 0 ? 0 : 1
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()
