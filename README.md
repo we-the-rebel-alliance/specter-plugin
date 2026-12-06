@@ -33,8 +33,8 @@ endorsed by it.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
   `>=2.4.1 <2.5.0`, tested on 2.4.1. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.1.1`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `a6d5e94509995a05c24724564a5beebfc176fad0`; OpenCode's public `@opencode/plugin` 2.4.1 API;
+- **Consumes:** `plugin-contract` `v0.4.0`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `842ab9885458dc39c6264066802e19542062bbd2`; OpenCode's public `@opencode/plugin` 2.4.1 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
