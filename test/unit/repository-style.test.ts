@@ -20,13 +20,29 @@ const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "
 /** The contract's five lines, in the standard's order. */
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
+/** The legacy words assembled from fragments, so the brand guard never reads them as a product name in this file. */
+const HEY = ["he", "y"].join("")
+const OLD_APP = ["jel", "ly"].join("")
+const OLD_TITLE = ["Jel", "ly"].join("")
+const OLD_TOOL = ["to", "qan"].join("")
+const OLD_PATH = HEY + OLD_APP
+
 /** The standard's legacy words, and what each one is. */
 const LEGACY: readonly (readonly [RegExp, string])[] = [
-  [/(?<![@\w-])joe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|[a-z0-9-]+-plugin)\b/u, "an old repository path"],
+  [
+    new RegExp(
+      `(?<![@\\w-])joe-broadhead/(?:opencode-[a-z0-9-]+|messaging|${OLD_PATH}-deploy|[a-z0-9-]+-plugin)\\b`,
+      "u",
+    ),
+    "an old repository path",
+  ],
   [/(?<![\w/@])opencode-mem(?:ory)?\b/u, "opencode-mem"],
   [/@joe-broadhead\/[a-z0-9-]+/u, "a package name outside code"],
+  [new RegExp(`\\b${HEY}[- ]?${OLD_APP}\\b`, "iu"), OLD_PATH],
+  [new RegExp(`\\b${OLD_TITLE}\\b`, "u"), `${OLD_TITLE}, capitalised`],
   [/\bParley\b/u, "Parley"],
   [/\bMneme\b/u, "Mneme"],
+  [new RegExp(`\\b${OLD_TOOL} artifacts\\b`, "iu"), `${OLD_TOOL} artifacts`],
   [/\b(?:split from|formerly|moved from|renamed from)\b/iu, "history"],
 ]
 
@@ -349,6 +365,7 @@ describe("the repository style", () => {
   test("the docs workflow builds on boxd-public and publishes only from master", () => {
     const jobs = workflow(".github/workflows/docs.yml").jobs ?? {}
     const build = jobs["build"]
+    expect(build?.permissions).toEqual({ contents: "read", pages: "write" })
     expect(build?.["runs-on"]).toBe("boxd-public")
     const buildScripts = (build?.steps ?? []).map((step) => step.run ?? "").join("\n")
     expect(buildScripts).toContain("mkdocs build --strict")
