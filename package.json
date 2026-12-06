@@ -31,7 +31,7 @@
     "test:host": "node scripts/check.mjs host",
     "test:pack": "node scripts/check.mjs pack",
     "test:kit": "node scripts/check.mjs kit",
-    "brand:check": "node scripts/check.mjs forbidden",
+    "brand:check": "node scripts/check.mjs brand",
     "docs": "plugin-kit docs",
     "docs:check": "plugin-kit docs --check"
   },

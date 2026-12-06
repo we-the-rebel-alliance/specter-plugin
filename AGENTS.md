@@ -38,7 +38,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | `npm run test:host` | the built bundle in the real embedded OpenCode 2.4.1 host |
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run test:kit` | `plugin-kit check`: conformance, T0/T1, docs drift, forbidden, doc files, bundled kit |
-| `npm run brand:check` | `plugin-kit forbidden`: no product brand, main-branch link, secret or grant email |
+| `npm run brand:check` | the brand guard, self-test first: no product name in a runtime path or its code |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
 | `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 

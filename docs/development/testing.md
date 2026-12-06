@@ -20,7 +20,7 @@ npm run check
 | `host` | The built bundle in an embedded OpenCode 2.4.1 host, against a loopback fake. |
 | `pack` | The tarball `npm pack` builds, installed with scripts disabled, and its server entry imported. |
 | `kit` | `plugin-kit check`: conformance T0 and T1 on every tested host, generated-doc drift, the forbidden scan, the doc file set and no bundled kit. |
-| `forbidden` | `plugin-kit forbidden`: no product brand, main-branch link, secret or grant email. `npm run brand:check` runs this stage alone in CI. |
+| `brand` | `scripts/brand-guard.mjs --self-test` first, then the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. `npm run brand:check` runs this stage alone in CI. |
 | `docs` | `plugin-kit docs --check`: every generated doc section matches the manifest. |
 
 ## The suites

@@ -2,9 +2,9 @@
 // `node scripts/check.mjs <stage>...` runs only the named stages, in the order given.
 //
 // The stages are the plugin's own checks plus `plugin-kit check`, which runs conformance (T0 and T1 on every tested
-// host), the generated-doc drift, forbidden patterns, the doc file set and the bundled-kit check. `forbidden` runs the
-// brand guard alone, so CI can carry it as its own job. `bundle` runs before `kit` and `host`: both load the built
-// bundle.
+// host), the generated-doc drift, forbidden patterns, the doc file set and the bundled-kit check. `brand` runs the
+// repository's own brand guard, self-test first, so CI can carry it as its own job. `bundle` runs before `kit` and
+// `host`: both load the built bundle.
 import { spawnSync } from "node:child_process"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -21,7 +21,10 @@ const stages = {
   host: () => run("bun", ["test", "./test/host"]),
   pack: () => run("bun", ["test", "./test/pack"]),
   kit: () => run("plugin-kit", ["check"]),
-  forbidden: () => run("plugin-kit", ["forbidden"]),
+  brand: () => {
+    const self = run("node", ["scripts/brand-guard.mjs", "--self-test"])
+    return self === 0 ? run("node", ["scripts/brand-guard.mjs"]) : self
+  },
   docs: () => run("plugin-kit", ["docs", "--check"]),
 }
 

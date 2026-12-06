@@ -4,8 +4,9 @@
 //
 // Code is skipped, as the standard says: a published package or a cloud resource may keep an old name as an
 // identifier, in code formatting.
+import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vitest"
@@ -93,9 +94,9 @@ function markdownFiles(folder: string): string[] {
   return found
 }
 
-/** The pages the style's legacy-word rule covers; a decision record keeps its words, and a font ships with its licence. */
+/** The pages the style's legacy-word rule covers; a decision record keeps its words. */
 function docsPages(): string[] {
-  return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs|fonts)\//u.test(path))
+  return markdownFiles("docs").filter((path) => !/^docs\/(?:decisions|adr|adrs)\//u.test(path))
 }
 
 /** A file's SHA-256, as its attribution pins it. */
@@ -263,7 +264,7 @@ describe("the repository style", () => {
     const named = [...nav.matchAll(/:\s*([\w./-]+\.md)\s*$/gmu)].map((match) => match[1] ?? "")
     expect(named.length).toBeGreaterThan(0)
     for (const path of named) expect(existsSync(join(root, "docs", path)), `mkdocs.yml's nav names docs/${path}, which is absent`).toBe(true)
-    for (const path of docsPages()) {
+    for (const path of docsPages().filter((page) => !page.startsWith("docs/fonts/"))) {
       const relative = path.slice("docs/".length)
       expect(config, `mkdocs.yml's nav does not list ${relative}`).toContain(`: ${relative}`)
     }
@@ -307,7 +308,7 @@ describe("the repository style", () => {
     expect(scripts).toContain("the built site asks a font host")
   })
 
-  test("the brand guard is a job ci needs, and the forbidden allow list holds no exception", () => {
+  test("the brand guard proves itself, catches a planted name and is a job ci needs", () => {
     const allow = existsSync(join(root, ".plugin-kit/forbidden-allow")) ? read(".plugin-kit/forbidden-allow") : ""
     const exceptions = allow
       .split("\n")
@@ -315,11 +316,23 @@ describe("the repository style", () => {
       .filter((line) => line !== "" && !line.startsWith("#"))
     expect(exceptions).toEqual([])
     const pkg = JSON.parse(read("package.json")) as { readonly scripts?: Readonly<Record<string, string>> }
-    expect(pkg.scripts?.["brand:check"]).toBe("node scripts/check.mjs forbidden")
+    expect(pkg.scripts?.["brand:check"]).toBe("node scripts/check.mjs brand")
     const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
     expect(jobs["brand"]?.["runs-on"]).toBe("boxd-public")
     expect(jobs["brand"]?.steps?.some((step) => step.run === "npm run brand:check")).toBe(true)
     expect([jobs["ci"]?.needs ?? []].flat()).toContain("brand")
+
+    const self = spawnSync(process.execPath, ["scripts/brand-guard.mjs", "--self-test"], { cwd: root, encoding: "utf8" })
+    expect(self.status, self.stderr).toBe(0)
+    const planted = join(root, "src", "planted-brand.ts")
+    try {
+      writeFileSync(planted, `export const planted = "${OLD_APP}"\n`)
+      const caught = spawnSync(process.execPath, ["scripts/brand-guard.mjs"], { cwd: root, encoding: "utf8" })
+      expect(caught.status, "the guard passed a planted runtime name").not.toBe(0)
+      expect(caught.stderr).toContain("src/planted-brand.ts")
+    } finally {
+      rmSync(planted, { force: true })
+    }
   })
 
   test("every write method the plugin owns is an action, and every action input property is titled", () => {

@@ -16,12 +16,12 @@ The plugin's gate is the organisation's reusable plugin workflow, called as the 
 | `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.4.1 host, against a loopback fake. |
 | `pack` | `npm run test:pack`: packs the tarball and imports its server entry. |
 | `docs` | installs `docs/requirements.txt`, builds the site with `mkdocs build --strict`, and checks that it carries the OpenMono and Inter faces and asks no font host. |
-| `brand` | `npm run brand:check`: `plugin-kit forbidden`, which refuses a product brand, a main-branch link, a secret or a grant email. |
+| `brand` | `npm run brand:check`: `scripts/brand-guard.mjs --self-test`, then the guard over every tracked runtime path and its code. A planted name, a stale allowlist entry or a product name in a path fails. |
 | `ci` | the one required check: it passes only when every job it needs passed. |
 
 `conformance`, `host` and `pack` are the three steps of the old `check` script that the reusable workflow does not run.
 `docs` and `brand` are the two checks the reusable workflow leaves to the repository: the faces it ships and the
-forbidden scan. The calling job is not named `ci`, because a called workflow reports its checks as
+brand guard. The calling job is not named `ci`, because a called workflow reports its checks as
 `<caller> / <callee>`, and the organisation's ruleset requires a check named exactly `ci`; the top-level `ci` job
 carries that name and carries `if: always()`, so a failed or skipped job is a red check and not an absent one.
 
