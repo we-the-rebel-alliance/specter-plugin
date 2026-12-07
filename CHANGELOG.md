@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.0.3] - 2026-12-07
+
+The first release above the `v0.0.0` wave, cut from the merged wave work.
+
+- The package resets to `0.0.3`, so the release tag sits above the `v0.0.2` line while the wave work, which landed on
+  `0.0.0`, publishes for the first time.
+- Contract: pinned to `plugin-contract` v0.4.1, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, over
+  `git+https://`. This is the wave release that attaches the Standard Schema validator to an RPC method's output
+  schema, so `events_list` answers its page over RPC on OpenCode 2.4.1, and that writes `none` instead of a dash in
+  generated tables.
+- One manifest: the seven own methods (`status`, `probe`, `events_list`, `search_companies`, `get_company`,
+  `list_saved_searches`, `saved_search_results`) and Specter's pass-through `mcp:*` tools. One events source,
+  `specter.saved`; `actions` stays empty because every write-capable tool is a pass-through MCP tool.
+- Accounts through the contract's `accounts` module: one Specter MCP server per alias (`specter`, `specter-<alias>`),
+  each with its own OAuth and cursor, and the separate `specter-team` integration for the team API key.
+- `status` from the host's MCP server state through `statusAnswer`; `probe` reads OpenCode's sign-in and calls Specter
+  for nothing.
+- Generated docs from the manifest, the two skills (`specter`, `specter-write`), and the unit, conformance, real 2.4.1
+  host and pack tests.
+- The release workflow calls the organisation's reusable plugin release at the reviewed commit, with the public runner
+  and `contents: write` on the job. `SHA256SUMS` names each file by its bare name, and the release checks the sums
+  before it publishes. Nothing is published to npm.
+- The docs site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, with both licences and every
+  face's SHA-256 pin in `docs/fonts/`; the theme's font loader is off, so no page asks a font host.
+- The brand guard runs as its own CI job over the runtime tree, self-test first, and the required `ci` check needs it
+  beside the plugin, conformance, host, pack and docs jobs.
+- The lockfile resolves `cross-spawn` 7.1.2, past GHSA-ghv9-86vm-4v8m, through the manifest's `overrides`.
+
 ## 0.0.0 (2026-12-06, release line 2)
 
 The plugin starts release line 2 at `v0.0.0` on the plugins `v0.0.0` wave, as the six core services did. Its methods,

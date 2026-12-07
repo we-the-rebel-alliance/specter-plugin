@@ -61,7 +61,7 @@ endorsed by it.
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.3
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
