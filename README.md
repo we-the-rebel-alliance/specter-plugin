@@ -33,8 +33,8 @@ endorsed by it.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
   `>=2.4.1 <2.5.0`, tested on 2.4.1. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.4.0`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `842ab9885458dc39c6264066802e19542062bbd2`; OpenCode's public `@opencode/plugin` 2.4.1 API;
+- **Consumes:** `plugin-contract` `v0.4.1`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`; OpenCode's public `@opencode/plugin` 2.4.1 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -122,14 +122,14 @@ The tables below are generated from the manifest in `package.json`.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
-| `probe` | read | optional | — |
+| `status` | read | none | none |
+| `probe` | read | optional | none |
 | `events_list` | read | optional | `searches.companies.results` |
 | `search_companies` | read | none | `companies.resolve` |
 | `get_company` | read | none | `companies.get` |
 | `list_saved_searches` | read | none | `searches.list` |
 | `saved_search_results` | read | none | `searches.companies.results` |
-| `mcp:*` | write | none | — |
+| `mcp:*` | write | none | none |
 
 ### Sources
 

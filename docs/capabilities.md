@@ -10,14 +10,14 @@ table is generated from the manifest: edit the manifest, never the section.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
-| `probe` | read | optional | — |
+| `status` | read | none | none |
+| `probe` | read | optional | none |
 | `events_list` | read | optional | `searches.companies.results` |
 | `search_companies` | read | none | `companies.resolve` |
 | `get_company` | read | none | `companies.get` |
 | `list_saved_searches` | read | none | `searches.list` |
 | `saved_search_results` | read | none | `searches.companies.results` |
-| `mcp:*` | write | none | — |
+| `mcp:*` | write | none | none |
 
 ### Sources
 

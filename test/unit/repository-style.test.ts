@@ -425,6 +425,24 @@ describe("the repository style", () => {
     )
   })
 
+  test("the pages that name the contract pin agree with package.json and package-lock.json", () => {
+    const pkg = JSON.parse(read("package.json")) as { readonly devDependencies?: Readonly<Record<string, string>> }
+    const pin = pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"] ?? ""
+    const tag = /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v(\d+\.\d+\.\d+)$/u.exec(pin)?.[1]
+    expect(tag, "package.json does not pin the contract to a release tag").toBeDefined()
+    const lock = JSON.parse(read("package-lock.json")) as {
+      readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
+    }
+    const resolved = lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? ""
+    const commit = /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#([0-9a-f]{40})$/u.exec(resolved)?.[1]
+    expect(commit, "package-lock.json does not resolve the contract over git+https at a commit").toBeDefined()
+    for (const page of ["README.md", "docs/reference/contract.md", "docs/development/testing.md"]) {
+      const text = read(page)
+      expect(text, `${page} does not name v${tag}`).toContain(`v${tag}`)
+      expect(text, `${page} does not name commit ${commit}`).toContain(commit)
+    }
+  })
+
   test("AGENTS.md points at the contract's reference pages", () => {
     const text = read("AGENTS.md")
     expect(text).toContain("plugin-contract/blob/master/docs/reference/plugin-standard.md")

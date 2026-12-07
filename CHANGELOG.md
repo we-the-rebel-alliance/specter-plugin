@@ -5,8 +5,10 @@
 The plugin starts release line 2 at `v0.0.0` on the plugins `v0.0.0` wave, as the six core services did. Its methods,
 source, accounts and skills are the same as in the previous release line.
 
-- The plugin runs on plugin-contract `v0.4.0`, pinned in `package.json` and resolved over `git+https` in
-  `package-lock.json` at commit `842ab9885458dc39c6264066802e19542062bbd2`.
+- The plugin runs on plugin-contract `v0.4.1`, pinned in `package.json` and resolved over `git+https` in
+  `package-lock.json` at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`. v0.4.1 trusts an RPC method's output
+  schema, so `events_list` answers over the RPC door on OpenCode 2.4.1; its generated tables write `none`, and its
+  sign-in page carries no product brand.
 - The release workflow calls the organisation's reusable plugin release, pinned to the reviewed commit, with
   `runner: boxd-public` and `contents: write`. It publishes bare-filename `SHA256SUMS`, and nothing is published to npm.
 - The docs site sets code in self-hosted OpenMono 1.001 and normal text in self-hosted Inter 4.1, with both licences and

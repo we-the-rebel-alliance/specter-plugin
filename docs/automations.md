@@ -10,7 +10,7 @@ The table is generated from the manifest.
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `specter.saved` | `tools.specter.events_list` | — | 10 min | — |
+| `specter.saved` | `tools.specter.events_list` | none | 10 min | none |
 <!-- /generated:automations -->
 
 ## A timer that keeps a cursor
