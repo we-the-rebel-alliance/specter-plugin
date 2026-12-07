@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/specter-plugin",
-  "version": "0.0.0",
+  "version": "0.0.3",
   "private": true,
   "description": "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools",
   "homepage": "https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/README.md",
