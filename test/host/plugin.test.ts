@@ -213,12 +213,35 @@ describe("the plugin in a host", () => {
       expect(probe.ok && (probe.output as { owner: { id: string } }).owner.id).toMatch(/^specter:key:[0-9a-f]{16}$/)
       expect(probe.ok && (probe.output as { account: string }).account).toBe("work")
 
+      // The same page over the RPC door. Its output schema carries pattern keywords, which OpenCode 2.4.1 refuses
+      // when the schema is untrusted; plugin-contract v0.4.1 marks it trusted, so the answer encodes. At v0.4.0 this
+      // call failed with rpc.invalid_output.
+      const rpcSessionID = await sessionWithRules(host, [{ action: "specter.events_list", resource: "*", effect: "allow" }])
+      const overRpc = await rpc(host, "events_list", { account: "work", scope: { search: "5432" }, since }, rpcSessionID)
+      expect(overRpc.ok, overRpc.ok ? "" : `${overRpc.code}: ${overRpc.message}`).toBe(true)
+      if (overRpc.ok) {
+        const rpcPage = overRpc.output as {
+          readonly account: string
+          readonly events: readonly { readonly external_id: string }[]
+          readonly cursor: string
+          readonly plugin: string
+          readonly scope: Record<string, string>
+          readonly trust: string
+        }
+        expect(rpcPage.account).toBe("work")
+        expect(rpcPage.events.map((event) => event.external_id)).toEqual([`company:${FAKE_COMPANY.id}`])
+        expect(rpcPage.cursor).toEqual(expect.any(String))
+        expect(rpcPage.plugin).toBe("@we-the-rebel-alliance/specter-plugin")
+        expect(rpcPage.scope).toEqual({ search: "5432" })
+        expect(rpcPage.trust).toBe("untrusted")
+      }
+
       // Every REST call carried the key in X-API-Key and nothing else, and only documented paths were asked.
       const rest = host.fake.requests.filter((request) => request.path.startsWith("/api/"))
       expect(rest.every((request) => request.apiKey && !request.bearer)).toBe(true)
       expect(rest.map((request) => `${request.method} ${request.path}`)).toContain("GET /api/v1/searches")
       expect(rest.map((request) => `${request.method} ${request.path}`)).toContain("GET /api/v1/searches/companies/5432/results")
-      expect(JSON.stringify([listed, resolved, charged, results, page, probe])).not.toContain(TEAM_KEY)
+      expect(JSON.stringify([listed, resolved, charged, results, page, probe, overRpc])).not.toContain(TEAM_KEY)
       // A cursor from work is refused under personal.
       const crossed = await toolRun(host, sessionID, "events_list", { account: "personal", scope: { search: "5432" }, cursor: output!.cursor })
       expect(crossed.ok).toBe(false)

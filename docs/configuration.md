@@ -11,7 +11,7 @@ from loading with `OPTIONS_INVALID`, which names the option, so a typo cannot le
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before a change or a credit spend, or free reads only. |
-| `accounts` | object | — | One profile per account alias. Each alias signs in to Specter's MCP server separately, in /mcps. |
+| `accounts` | object | none | One profile per account alias. Each alias signs in to Specter's MCP server separately, in /mcps. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range, with a warning in status. |
 | `requestTimeoutMs` | integer | `30000` | How long one request to Specter's REST API may take, in milliseconds. |
 <!-- /generated:configuration -->
