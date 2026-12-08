@@ -12,14 +12,6 @@ export const COST = {
   additionalProperties: false,
 } as const
 
-/** One saved search as a person confirms it: the id and what tells two searches apart. */
-export const SAVED_SEARCH_OPTION = {
-  type: "object",
-  properties: { id: { type: "string" }, label: { type: "string" } },
-  required: ["id", "label"],
-  additionalProperties: false,
-} as const
-
 /** One company as a tool shows it: the fields this plugin reads, camel-cased. */
 export const COMPANY_VIEW = {
   type: "object",

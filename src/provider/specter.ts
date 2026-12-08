@@ -23,7 +23,7 @@ import { type ApiOutput, type Fetch, type RestInput, request } from "./request.j
 import { type SourceAccess, listEvents } from "./saved.js"
 
 /** What the provider needs from the plugin: the team key, the request settings and the clock. */
-export interface ProviderDeps {
+interface ProviderDeps {
   /** The team key at call time; undefined when /connect has no key. */
   readonly key: () => Promise<string | undefined>
   /** The `requestTimeoutMs` option: one attempt's time limit. */
@@ -37,7 +37,7 @@ export interface ProviderDeps {
 }
 
 /** One saved-search results page, as the tool shows it. */
-export interface ResultsPage {
+interface ResultsPage {
   readonly searchId: string
   readonly page: number
   readonly limit: number
@@ -63,8 +63,8 @@ export const TEAM_INTEGRATION_ID = "specter-team"
 /** The label of the integration's one method, as /connect shows it. */
 export const TEAM_KEY_LABEL = "Specter team API key"
 
-/** The MCP server config for one account alias: Specter's own server, one sign-in per alias. */
-export function mcpServerConfig(_name: string): { readonly type: "remote"; readonly url: string } {
+/** The MCP server config: Specter's own server, one sign-in per alias. */
+export function mcpServerConfig(): { readonly type: "remote"; readonly url: string } {
   return { type: "remote", url: MCP_URL }
 }
 

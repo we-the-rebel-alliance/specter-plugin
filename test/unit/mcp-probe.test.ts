@@ -7,7 +7,7 @@ import { mcpServerConfig } from "../../src/provider/specter.js"
 
 describe("Specter's MCP server probe", () => {
   test("declares no protocol, so OpenCode probes it with server/discover first", () => {
-    const config = mcpServerConfig("specter")
+    const config = mcpServerConfig()
     expect(config).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp" })
     expect("protocol" in config).toBe(false)
   })
@@ -20,7 +20,7 @@ describe("Specter's MCP server probe", () => {
         return { status: 401 }
       },
     }
-    const connection = await connectMcpServer(mcpServerConfig("specter"), transport)
+    const connection = await connectMcpServer(mcpServerConfig(), transport)
     expect(connection.status).toBe("failed")
     expect(connection.code).toBe(401)
     expect(connection.sent).toEqual(["server/discover"])

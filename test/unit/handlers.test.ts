@@ -6,7 +6,7 @@ import { createProvider, ownerOf, fingerprintOf, TEAM_INTEGRATION_ID } from "../
 import { API_KEY_HEADER } from "../../src/provider/endpoints.js"
 import type { SpecterProvider } from "../../src/provider/specter.js"
 import { manifest, version } from "../../src/manifest.js"
-import { COMPANIES, INVENTED_KEY, SAVED, SEARCHES, answer } from "./helpers.js"
+import { COMPANIES, INVENTED_KEY, SAVED, SEARCHES } from "./helpers.js"
 
 const signal = new AbortController().signal
 

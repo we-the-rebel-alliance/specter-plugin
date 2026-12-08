@@ -15,7 +15,7 @@ npm run check
 | `lint` | `@biomejs/biome` finds no lint error. |
 | `typecheck` | `tsc` over `src/` and the tests, under strict settings. |
 | `bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, one self-contained ESM file. |
-| `unit` | Vitest over `test/unit/`: the handlers, the provider, the request layer, the errors, the options, the skills and the accounts. |
+| `unit` | Vitest over `test/unit/`: the handlers, the provider, the request layer, the errors, the options, the skills, the accounts, the repository style, and the guards that hold the source free of dead surface and the error page honest. |
 | `conformance` | Vitest replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
 | `host` | The built bundle in an embedded OpenCode 2.4.5 host, against a loopback fake. |
 | `pack` | The tarball `npm pack` builds, installed with scripts disabled, and its server entry imported. |
@@ -27,7 +27,7 @@ npm run check
 
 | Suite | Proves |
 | --- | --- |
-| `test/unit` | each handler's schema and refusal, the provider's records and previews, the cursor and its gap, the request's redirects and one-at-a-time sends, the options, the skills loader and the accounts. |
+| `test/unit` | each handler's schema and refusal, the provider's records and previews, the cursor and its gap, the request's redirects and retries, the options, the skills loader, the accounts, and the dead-surface and error-page guards. |
 | `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`. |
 | `test/host` | the bundle's id, namespace, tools, RPC, status, access rules and skills in the real 2.4.5 host. |
 | `test/pack` | the tarball's files, and that its entry loads. |
@@ -42,8 +42,8 @@ redacted file; `npx plugin-kit record --check` must pass. Never commit a real co
 
 `package.json` pins the contract to
 `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and `package-lock.json` resolves it over
-`git+https` at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, so a fresh `npm ci` needs no SSH key. Move the pin to the contract's next release tag; never follow a
-branch, and never copy a contract module into this repository.
+`git+https` at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, so a fresh `npm ci` needs no SSH key. Move the pin to
+the contract's next release tag; never follow a branch, and never copy a contract module into this repository.
 
 ## Contributing
 

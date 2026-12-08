@@ -27,13 +27,13 @@ const BASE_DELAY_MS = 1_000
 const MAX_DELAY_MS = 30_000
 const TRUST = { specterContent: "untrusted" } as const
 
-export type Method = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+export type Method = "GET" | "POST"
 
 /**
  * Whether a failed attempt may be repeated: `free` for a call that spends nothing, `never` for a call that may have
  * spent credits or changed data.
  */
-export type Retry = "free" | "never"
+type Retry = "free" | "never"
 
 export interface RestInput {
   readonly method: Method
@@ -51,7 +51,7 @@ export interface RestInput {
   readonly maxInlineBytes?: number
 }
 
-export interface RequestDeps {
+interface RequestDeps {
   readonly key: string
   readonly fetch: Fetch
   /** The `requestTimeoutMs` option: one attempt's time limit. */
@@ -69,7 +69,6 @@ export interface ApiOutput {
   readonly ok: boolean
   readonly status: number
   readonly data?: unknown
-  readonly contentType?: string
   readonly truncated: boolean
   /**
    * For an array body, how many items the provider returned, counted before the inline cap: what it charged for, and
@@ -93,8 +92,6 @@ export interface ApiOutput {
   readonly trust: typeof TRUST
 }
 
-type Target = { readonly url: URL; readonly path: string }
-
 /** Characters a path segment holds as themselves (RFC 3986 pchar); percent-encoding one only hides it. */
 const PLAIN = /^[A-Za-z0-9\-._~!$&'()*+,;=:@]$/
 
@@ -103,7 +100,7 @@ const PLAIN = /^[A-Za-z0-9\-._~!$&'()*+,;=:@]$/
  * would read as another path: full URLs, `//`, `.` and `..` segments however they are encoded, an encoded plain
  * character, backslashes and control characters.
  */
-export function restTarget(input: Pick<RestInput, "path" | "query">, base = REST_BASE): Target {
+export function restTarget(input: Pick<RestInput, "path" | "query">, base = REST_BASE): URL {
   const invalid = (why: string) =>
     new ProviderError({ code: "INPUT_INVALID", what: `The path ${JSON.stringify(input.path.slice(0, 200))} ${why}`, next: "Pass a path relative to Specter's REST API, such as /companies." })
   const path = input.path
@@ -129,7 +126,7 @@ export function restTarget(input: Pick<RestInput, "path" | "query">, base = REST
   for (const [key, value] of Object.entries(input.query ?? {})) {
     for (const item of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(item))
   }
-  return { url, path }
+  return url
 }
 
 /** Whether a URL is on the REST origin and under its base path: the only place the key is sent. */
@@ -162,7 +159,7 @@ export async function request(input: RestInput, deps: RequestDeps): Promise<ApiO
   for (let attempt = 1; ; attempt++) {
     let response: Response
     try {
-      response = await send(target.url, input, deps)
+      response = await send(target, input, deps)
     } catch (error) {
       // A network failure or a timeout on a free read is retried; anything else, or the last attempt, is reported.
       if (!retryable || attempt >= MAX_ATTEMPTS || !isNetworkFailure(error)) throw error
@@ -175,7 +172,7 @@ export async function request(input: RestInput, deps: RequestDeps): Promise<ApiO
       await sleep(wait, deps.signal)
       continue
     }
-    return finish(response, await readBody(response, input.method, deps.key), attempt, input)
+    return finish(response, await readBody(response, deps.key), attempt, input)
   }
 }
 
@@ -227,7 +224,7 @@ export function jitter(attempt: number, random: () => number = Math.random): num
 
 /** One attempt, with redirects handled by hand (see the top of the file). */
 async function send(url: URL, input: RestInput, deps: RequestDeps): Promise<Response> {
-  const follow = input.method === "GET" || input.method === "HEAD"
+  const follow = input.method === "GET"
   const body = input.body === undefined ? undefined : JSON.stringify(input.body)
   let current = url
   for (let hop = 0; ; hop++) {
@@ -267,25 +264,25 @@ async function send(url: URL, input: RestInput, deps: RequestDeps): Promise<Resp
   }
 }
 
-type Body = { data?: unknown; contentType?: string; truncated: boolean }
+type Body = { data?: unknown; truncated: boolean }
 
-async function readBody(response: Response, method: Method, key: string): Promise<Body> {
+async function readBody(response: Response, key: string): Promise<Body> {
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || undefined
-  if (method === "HEAD" || response.status === 204 || !response.body) {
+  if (response.status === 204 || !response.body) {
     await response.body?.cancel().catch(() => undefined)
-    return { truncated: false, ...(contentType ? { contentType } : {}) }
+    return { truncated: false }
   }
   const { bytes, truncated } = await readCapped(response, MAX_READ_BYTES)
   // A server or proxy that echoes the key back never gets it into a result.
   const text = withoutSecret(new TextDecoder().decode(bytes), key)
   if (contentType && /json/i.test(contentType)) {
     try {
-      return { data: JSON.parse(text), contentType, truncated }
+      return { data: JSON.parse(text), truncated }
     } catch {
-      return { data: text, contentType, truncated: true }
+      return { data: text, truncated: true }
     }
   }
-  return { data: text, ...(contentType ? { contentType } : {}), truncated }
+  return { data: text, truncated }
 }
 
 /** `text` with every occurrence of `secret` replaced, so a key echoed back by a server or a library cannot survive. */
@@ -347,7 +344,6 @@ function finish(response: Response, body: Body, attempts: number, input: RestInp
     ok: response.ok,
     status: response.status,
     ...(capped ? { data: capped.data } : {}),
-    ...(body.contentType ? { contentType: body.contentType } : {}),
     truncated,
     ...(itemsReturned === undefined ? {} : { itemsReturned }),
     ...(rateLimit ? { rateLimit } : {}),

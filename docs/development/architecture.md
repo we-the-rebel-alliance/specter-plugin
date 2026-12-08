@@ -37,8 +37,8 @@ upstream call, and the saved-search cursor lives in the consumer's state, bound 
 ## Provider
 
 - `src/provider/endpoints.ts` names Specter's MCP URL, REST base, `X-API-Key` header and support address once.
-- `src/provider/request.ts` sends one request at a time, handles redirects by hand, caps the body, and retries only a free
-  read. A call that may spend credits is never retried, because Specter may already have charged the first attempt.
+- `src/provider/request.ts` handles redirects by hand, caps the body, and retries only a free read. A call that may spend
+  credits is never retried, because Specter may already have charged the first attempt.
 - `src/provider/errors.ts` maps Specter's documented answers to the contract's codes: 401 and key-refusing 403s are
   `NEEDS_SIGN_IN`; 402 is the provider's credit limit (`RATE_LIMITED`, with Specter's wait); a retention 422 is
   `CURSOR_EXPIRED`; other 400/404/422 answers are `INPUT_INVALID`; 429 is `RATE_LIMITED`; a 5xx is `UNAVAILABLE`.

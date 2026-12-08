@@ -4,7 +4,7 @@ import { COST, RESOLVED_DOMAIN, TRUST } from "./schemas.js"
 import type { HandlerDeps } from "./types.js"
 
 /** Domains one resolve call takes: Specter's bulk endpoints take up to 50 items a request. */
-export const RESOLVE_MAX = 50
+const RESOLVE_MAX = 50
 
 /** A hostname with at least one dot, no scheme and no path. */
 const DOMAIN_PATTERN = "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"

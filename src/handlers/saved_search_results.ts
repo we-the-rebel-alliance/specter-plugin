@@ -6,7 +6,7 @@ import { COMPANY_VIEW, COST, STRING, TRUST } from "./schemas.js"
 import type { HandlerDeps } from "./types.js"
 
 /** The most results one call returns: Specter takes up to 5000, and a page that size is not an answer. */
-export const RESULTS_MAX = 100
+const RESULTS_MAX = 100
 /** The inline cap a tool's answer keeps: the request layer's default, so a page that big is reported as cut. */
 const MAX_TOOL_INLINE_BYTES = 100_000
 

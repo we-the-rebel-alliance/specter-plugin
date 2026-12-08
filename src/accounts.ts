@@ -12,7 +12,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { mcpServerConfig, TEAM_INTEGRATION_ID, TEAM_KEY_LABEL } from "./provider/specter.js"
 
 /** What the wiring did, and what it could not. */
-export interface AccountsWiring {
+interface AccountsWiring {
   readonly accounts: readonly { readonly alias: string; readonly name: string }[]
   /** Problems for status, each one sentence; empty when every registration succeeded. */
   readonly problems: readonly string[]
@@ -30,7 +30,7 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  */
 export async function registerSpecterAccounts(context: Plugin.Context, manifest: Manifest, options: Readonly<Record<string, unknown>>): Promise<AccountsWiring> {
   const problems: string[] = []
-  const accounts = await registerAccounts(context as AccountsContext, { manifest, options, server: (_account, name) => mcpServerConfig(name) })
+  const accounts = await registerAccounts(context as AccountsContext, { manifest, options, server: () => mcpServerConfig() })
   problems.push(...accounts.problems)
 
   try {
