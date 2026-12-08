@@ -32,9 +32,9 @@ endorsed by it.
   no write of its own.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
-  `>=2.4.1 <2.5.0`, tested on 2.4.1. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.4.1`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`; OpenCode's public `@opencode/plugin` 2.4.1 API;
+  `>=2.4.1 <2.5.0`, tested on 2.4.5. Nothing is published to npm.
+- **Consumes:** `plugin-contract` `v0.4.3`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's public `@opencode/plugin` 2.4.5 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -61,7 +61,7 @@ endorsed by it.
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.4
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -168,7 +168,7 @@ None.
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |

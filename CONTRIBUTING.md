@@ -3,7 +3,7 @@
 ## Setup
 
 - Node.js 24 or later, with npm. CI uses Node.js 24.
-- Bun 1.4 (CI uses 1.4.4). The host and pack suites run with `bun test`.
+- Bun 1.4 (CI uses 1.4.5 or newer). The host and pack suites run with `bun test`.
 - macOS or Linux.
 
 ```sh
@@ -27,7 +27,7 @@ One command, `scripts/check.mjs`, runs every stage in order and stops at the fir
 | `bundle` | esbuild bundles `dist/index.js`, checks `NOTICE`, and CI proves the committed `dist/` is current. |
 | `unit` | Vitest over `test/unit/`. |
 | `conformance` | Replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | The built plugin in an embedded OpenCode 2.4.1 host, against a loopback fake. |
+| `host` | The built plugin in an embedded OpenCode 2.4.5 host, against a loopback fake. |
 | `pack` | Packs the tarball, installs it with scripts disabled and imports the server entry. |
 | `kit` | `plugin-kit check`: conformance (T0 and T1), generated docs, forbidden patterns, the doc file set and the bundled-kit check. |
 | `brand` | `node scripts/brand-guard.mjs --self-test` and the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. |

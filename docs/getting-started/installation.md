@@ -2,7 +2,7 @@
 
 ## What you need
 
-- **OpenCode 2.4.1.** The plugin accepts `>=2.4.1 <2.5.0` and refuses another release with `HOST_UNTESTED`, unless
+- **OpenCode 2.4.5.** The plugin accepts `>=2.4.1 <2.5.0` and refuses another release with `HOST_UNTESTED`, unless
   `allowUntestedHost` is `true`.
 - **A Specter seat** for Specter's own MCP server. The sign-in is per person, and the plugin never sees it.
 - **API access for the team**, for the plugin's own tools and the feed. The team's one key is in Specter's
@@ -13,10 +13,10 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.3
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.4
 ```
 
-`v0.0.3` is the current release on release line 2. Restart OpenCode so the plugin's setup runs.
+`v0.0.4` is the current release on release line 2. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -37,7 +37,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.3",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.4",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

@@ -3,7 +3,7 @@
 // A probe plugin lends its context to the tests. Specter is the loopback fake behind the fetch router, and any other
 // request fails the host's close().
 //
-// Host version: the SDK in devDependencies (2.4.1), the one tested release.
+// Host version: the SDK in devDependencies (2.4.5), the one tested release.
 import { ROOT } from "./isolate.js"
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"

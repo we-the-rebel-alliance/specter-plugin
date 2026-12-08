@@ -138,7 +138,7 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
   const answer = (message: Message) => {
     const reply = (result: unknown) => ({ jsonrpc: "2.0", id: message.id, result })
     switch (message.method) {
-      // OpenCode 2.4.1 probes this first when the server declares no protocol. An unauthenticated probe still gets the
+      // OpenCode 2.4.5 probes this first when the server declares no protocol. An unauthenticated probe still gets the
       // 401 above and ends that attempt; once signed in, this error sends the client down the legacy `initialize` path,
       // as a server that predates the modern revision answers.
       case "server/discover":
