@@ -27,7 +27,7 @@ const BASE_DELAY_MS = 1_000
 const MAX_DELAY_MS = 30_000
 const TRUST = { specterContent: "untrusted" } as const
 
-export type Method = "GET" | "POST"
+type Method = "GET" | "POST"
 
 /**
  * Whether a failed attempt may be repeated: `free` for a call that spends nothing, `never` for a call that may have

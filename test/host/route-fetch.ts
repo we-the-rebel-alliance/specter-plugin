@@ -6,7 +6,7 @@
 
 const ROUTED = [(url: URL) => url.hostname === "mcp.tryspecter.com", (url: URL) => url.hostname === "app.tryspecter.com"]
 
-export interface FetchRouter {
+interface FetchRouter {
   /** The fake's origin while a host runs; undefined blocks Specter too. */
   target: string | undefined
   /** Origins of fakes that have closed. */

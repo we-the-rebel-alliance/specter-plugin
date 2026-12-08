@@ -20,8 +20,6 @@ The full table of codes is generated from the contract into the
   restarts at the earliest line Specter keeps.
 - **`RATE_LIMITED`**: Specter's rate limit or the team's credit budget stopped the read. The error carries Specter's
   wait; wait for it rather than retrying in a loop.
-- **`BUDGET_EXCEEDED`**: the contract's code for a read that would cost more than the person allows. This plugin never
-  raises it, because every credit spend asks first instead.
 - **`TOO_LARGE`**: one event is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes`.
 - **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. Raise `options.access`, or
   approve the ask.
@@ -36,7 +34,9 @@ The full table of codes is generated from the contract into the
   empty page. Try again, then read `status`.
 - **`SCHEMA_VIOLATION`**: an answer does not keep the contract's shape, or a bundled `skills/<id>/SKILL.md` has invalid
   YAML, no name or description, or an empty body. The skill error names the file; fix it, then reload the plugin.
+- **`SOURCE_UNKNOWN`**: `events_list` or `probe` named a source this plugin does not have. Both serve `specter.saved`;
+  pass `"saved"`, or leave `source` out.
 
-The rest of the table, `PLAN_INVALID`, `PLAN_USED`, `GRANT_INVALID` and `SOURCE_DISABLED`, belongs to a plugin that
-writes or schedules. This one declares no action and no bus event, so a call never reaches them. `SOURCE_UNKNOWN` is
-reachable: `events_list` and `probe` answer it when a call names a source this plugin does not have.
+The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED`, `GRANT_INVALID` and
+`SOURCE_DISABLED` belong to a plugin that writes, schedules or turns a source off, and `BUDGET_EXCEEDED` to a plugin that
+enforces a budget; this one declares no action, no bus event and no budget, so a call never reaches them.

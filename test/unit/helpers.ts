@@ -8,7 +8,7 @@ export const INVENTED_KEY = "invented-team-key-0001"
 /** The fixed clock every recording uses, so the fixture is deterministic. */
 export const FIXED_NOW = Date.parse("2026-11-20T09:00:00.000Z")
 /** Specter's `Date` header in the fake answers, the page's observation time. */
-export const SERVER_TIME = "2026-11-20T09:00:00.000Z"
+const SERVER_TIME = "2026-11-20T09:00:00.000Z"
 
 /** The two saved searches the invented team can read. */
 export const SEARCHES = {

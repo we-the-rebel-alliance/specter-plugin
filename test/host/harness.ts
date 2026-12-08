@@ -17,20 +17,20 @@ const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)))
 const SDK = join(REPO, "node_modules", "@opencode", "sdk")
 const manifest = JSON.parse(readFileSync(join(SDK, "package.json"), "utf8")) as { version: string; exports: { ".": { import: string } } }
 /** The OpenCode release under test: the version of the SDK that runs the host. */
-export const SDK_VERSION = manifest.version
+const SDK_VERSION = manifest.version
 
 if (!existsSync(join(REPO, "dist", "index.js"))) throw new Error("dist/ is missing. Run npm run bundle first.")
 
-export type Rule = { action: string; resource: string; effect: "allow" | "ask" | "deny" }
+type Rule = { action: string; resource: string; effect: "allow" | "ask" | "deny" }
 
 /** The SDK's client surface; its own declarations import packages that ship no types. */
-export type Client = Omit<OpenCodeClient, "plugin"> & {
+type Client = Omit<OpenCodeClient, "plugin"> & {
   readonly sessions: OpenCodeClient["session"]
   readonly plugin: OpenCodeClient["plugin"]
   readonly close: () => Promise<void>
 }
 
-export const router = routeFetch()
+const router = routeFetch()
 
 /** Removes the temp root and restores fetch; call once after every host in the file has closed. */
 export function cleanup() {
@@ -45,7 +45,7 @@ const probe = Plugin.define({
   setup: (ctx) => void probes.set(ctx.location.directory, ctx),
 })
 
-export interface HostInput {
+interface HostInput {
   /** Plugin options, as a person writes them in opencode.json. */
   readonly options?: Record<string, unknown>
   /** Extra user config, such as permissions, agents or mcp. Receives the fake's origin. */

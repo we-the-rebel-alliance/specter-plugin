@@ -15,9 +15,9 @@
 /** Specter's MCP host, as the plugin and OpenCode address it; the router sends it to this fake. */
 export const SPECTER_MCP_ORIGIN = "https://mcp.tryspecter.com"
 /** The one scope Specter's challenge and metadata name. */
-export const SCOPES = ["openid"] as const
+const SCOPES = ["openid"] as const
 /** Invented tools, standing in for Specter's until the capture: names no Specter server is known to serve. */
-export const FAKE_TOOLS = [
+const FAKE_TOOLS = [
   { name: "fake_read_tool", description: "An invented read", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
   { name: "fake_other_tool", description: "An invented tool", annotations: {}, inputSchema: { type: "object", properties: {} } },
 ] as const
@@ -26,7 +26,7 @@ export const FAKE_TOOLS = [
  * The credit balance (`GET /api/v1/organization/credits`), free, in the shape of Specter's OpenAPI
  * CreditBalanceV1Response, and Specter's documented 401 bodies. Invented numbers.
  */
-export const FAKE_BALANCE = { credit_limit: 1000, used: 10, remaining: 990, unlimited: false, daily_cap: 0, daily_used: 0, daily_remaining: 0 }
+const FAKE_BALANCE = { credit_limit: 1000, used: 10, remaining: 990, unlimited: false, daily_cap: 0, daily_used: 0, daily_remaining: 0 }
 
 /**
  * The REST API's other answers, in the shapes Specter's public reference documents (a `SavedSearchListItem` array from
@@ -58,7 +58,7 @@ interface FakeRequest {
 }
 
 /** What one sign-in sent: how the client was registered, and whether it used PKCE and the documented scope. */
-export interface SignIn {
+interface SignIn {
   /** `dcr` when the client registered at /register first; `cimd` when its client_id is an HTTPS metadata URL. */
   readonly registration: "dcr" | "cimd" | "unknown"
   readonly clientId: string
@@ -67,7 +67,7 @@ export interface SignIn {
   readonly resource: string | null
 }
 
-export interface FakeSpecter {
+interface FakeSpecter {
   readonly origin: string
   readonly requests: FakeRequest[]
   /** While true, an MCP request without a token this fake issued gets 401 with Specter's bearer challenge. */
@@ -86,7 +86,7 @@ export interface FakeSpecter {
 type Message = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: { protocolVersion?: string; name?: string } }
 
 /** https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp, verbatim, fetched 2026-11-17. */
-export const PROTECTED_RESOURCE = {
+const PROTECTED_RESOURCE = {
   resource: "https://mcp.tryspecter.com/mcp",
   authorization_servers: ["https://mcp.tryspecter.com/"],
   scopes_supported: ["openid"],
@@ -111,10 +111,10 @@ export const AUTHORIZATION_SERVER = {
 } as const
 
 /** The authorization-server metadata the fake serves: Specter's, with CIMD switched off when `cimd` is false. */
-export const authorizationServer = (options: FakeOptions = {}) => ({ ...AUTHORIZATION_SERVER, client_id_metadata_document_supported: options.cimd !== false })
+const authorizationServer = (options: FakeOptions = {}) => ({ ...AUTHORIZATION_SERVER, client_id_metadata_document_supported: options.cimd !== false })
 
 /** Specter's 401 challenge from /mcp, verbatim, fetched 2026-11-17. */
-export const CHALLENGE = 'Bearer scope="openid", resource_metadata="https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp"'
+const CHALLENGE = 'Bearer scope="openid", resource_metadata="https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp"'
 
 export interface FakeOptions {
   /**
