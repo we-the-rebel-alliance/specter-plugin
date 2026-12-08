@@ -1,4 +1,4 @@
-// The built plugin in an embedded OpenCode 2.4.1 host, against the loopback fake. Nothing leaves the machine: close()
+// The built plugin in an embedded OpenCode 2.4.5 host, against the loopback fake. Nothing leaves the machine: close()
 // fails the test if the host tried.
 import { afterAll, describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
@@ -86,7 +86,7 @@ describe("the plugin in a host", () => {
       if (!answer.ok) return
       expect(answer.output).toMatchObject({
         name: "specter",
-        host: { version: "2.4.1", range: ">=2.4.1 <2.5.0", tested: ["2.4.1"] },
+        host: { version: "2.4.5", range: ">=2.4.1 <2.5.0", tested: ["2.4.5"] },
         state: "needs_sign_in",
         accounts: [
           { alias: "work", state: "needs_sign_in" },
@@ -213,8 +213,8 @@ describe("the plugin in a host", () => {
       expect(probe.ok && (probe.output as { owner: { id: string } }).owner.id).toMatch(/^specter:key:[0-9a-f]{16}$/)
       expect(probe.ok && (probe.output as { account: string }).account).toBe("work")
 
-      // The same page over the RPC door. Its output schema carries pattern keywords, which OpenCode 2.4.1 refuses
-      // when the schema is untrusted; plugin-contract v0.4.1 marks it trusted, so the answer encodes. At v0.4.0 this
+      // The same page over the RPC door. Its output schema carries pattern keywords, which OpenCode 2.4.5 refuses
+      // when the schema is untrusted; plugin-contract v0.4.3 marks it trusted, so the answer encodes. At v0.4.0 this
       // call failed with rpc.invalid_output.
       const rpcSessionID = await sessionWithRules(host, [{ action: "specter.events_list", resource: "*", effect: "allow" }])
       const overRpc = await rpc(host, "events_list", { account: "work", scope: { search: "5432" }, since }, rpcSessionID)
@@ -288,7 +288,7 @@ describe("the plugin in a host", () => {
         .filter((id) => id.startsWith("specter-work_"))
         .sort()
       expect(vendorTools).toEqual(["specter-work_fake_other_tool", "specter-work_fake_read_tool"])
-      // OpenCode 2.4.1 probes `server/discover` first when the server declares no protocol, and the 401 is the challenge
+      // OpenCode 2.4.5 probes `server/discover` first when the server declares no protocol, and the 401 is the challenge
       // that starts the sign-in. The real host also sends one legacy `initialize` after that 401; standard §8 item 4 says
       // no `initialize` follows. That is a host/standard discrepancy, recorded in the PR, not a plugin behaviour. The
       // 401-final rule itself is proved against the contract's own harness in test/unit/mcp-probe.test.ts, so this host
@@ -297,7 +297,7 @@ describe("the plugin in a host", () => {
       const requests = host.fake.requests.filter((request) => request.rpc !== undefined)
       const unauthenticated = requests.filter((request) => !request.bearer).map((request) => request.rpc)
       expect(unauthenticated[0]).toBe("server/discover")
-      // The real 2.4.1 host sends one legacy initialize after that 401; standard §8 item 4 says it should not. This is
+      // The real 2.4.5 host sends one legacy initialize after that 401; standard §8 item 4 says it should not. This is
       // the host's known fallback, not a contract behaviour; the 401-final rule is proved against the contract's own
       // harness in test/unit/mcp-probe.test.ts.
       expect(unauthenticated).toContain("initialize")

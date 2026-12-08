@@ -30,13 +30,13 @@ with the committed `dist/index.js`, the two skills and the assets; `conformance.
 published to npm: a consumer pins the tag.
 
 The plugin's API is plugin-contract wire version 1, the manifest's `capabilities.version`. It runs on OpenCode
-`>=2.4.1 <2.5.0`, tested on 2.4.1, and the `specter.saved` source carries its `x-specter/company` records.
+`>=2.4.1 <2.5.0`, tested on 2.4.5, and the `specter.saved` source carries its `x-specter/company` records.
 
 ## Consumes
 
-- `plugin-contract` `v0.4.1`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
-  commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`.
-- OpenCode's public `@opencode/plugin` 2.4.1 API, pinned to 2.4.1 in `package.json`.
+- `plugin-contract` `v0.4.3`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
+  commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`.
+- OpenCode's public `@opencode/plugin` 2.4.5 API, pinned to 2.4.5 in `package.json`.
 - Specter's REST API v1 at `https://app.tryspecter.com/api/v1`, and Specter's hosted MCP server at
   `https://mcp.tryspecter.com/mcp`. Neither has a release of ours to pin: the API version is in the path, and the MCP
   server is the vendor's own.

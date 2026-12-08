@@ -17,7 +17,7 @@ npm run check
 | `bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, one self-contained ESM file. |
 | `unit` | Vitest over `test/unit/`: the handlers, the provider, the request layer, the errors, the options, the skills and the accounts. |
 | `conformance` | Vitest replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | The built bundle in an embedded OpenCode 2.4.1 host, against a loopback fake. |
+| `host` | The built bundle in an embedded OpenCode 2.4.5 host, against a loopback fake. |
 | `pack` | The tarball `npm pack` builds, installed with scripts disabled, and its server entry imported. |
 | `kit` | `plugin-kit check`: conformance T0 and T1 on every tested host, generated-doc drift, the forbidden scan, the doc file set and no bundled kit. |
 | `brand` | `scripts/brand-guard.mjs --self-test` first, then the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. `npm run brand:check` runs this stage alone in CI. |
@@ -29,7 +29,7 @@ npm run check
 | --- | --- |
 | `test/unit` | each handler's schema and refusal, the provider's records and previews, the cursor and its gap, the request's redirects and one-at-a-time sends, the options, the skills loader and the accounts. |
 | `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`. |
-| `test/host` | the bundle's id, namespace, tools, RPC, status, access rules and skills in the real 2.4.1 host. |
+| `test/host` | the bundle's id, namespace, tools, RPC, status, access rules and skills in the real 2.4.5 host. |
 | `test/pack` | the tarball's files, and that its entry loads. |
 
 ## Fixtures
@@ -41,8 +41,8 @@ redacted file; `npx plugin-kit record --check` must pass. Never commit a real co
 ## The contract pin
 
 `package.json` pins the contract to
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1`, and `package-lock.json` resolves it over
-`git+https` at commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, so a fresh `npm ci` needs no SSH key. Move the pin to the contract's next release tag; never follow a
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.3`, and `package-lock.json` resolves it over
+`git+https` at commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`, so a fresh `npm ci` needs no SSH key. Move the pin to the contract's next release tag; never follow a
 branch, and never copy a contract module into this repository.
 
 ## Contributing

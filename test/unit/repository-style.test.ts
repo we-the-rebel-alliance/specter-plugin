@@ -59,7 +59,7 @@ const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] 
 
 /** The organisation's reusable workflows, and the commit of `.github` this repository reviewed. */
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
-const PINNED = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+const PINNED = "9845d9676dc7424f09171cec82ebefa97e77b88a"
 
 /** The steps of the old `check` script that the reusable plugin CI does not run, each as its own job. */
 const SUITES = [
@@ -413,7 +413,7 @@ describe("the repository style", () => {
     expect(description.length).toBeGreaterThan(0)
     expect(description.length).toBeLessThanOrEqual(120)
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
-    expect(description).not.toContain("—")
+    expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toMatch(
       /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/u,
     )

@@ -1,5 +1,5 @@
 // The standard's 401-final proof for this plugin's actual MCP server config, through the contract's own harness: a 401
-// to `server/discover` ends the attempt, and no legacy `initialize` follows. The real 2.4.1 host's own fallback is a
+// to `server/discover` ends the attempt, and no legacy `initialize` follows. The real 2.4.5 host's own fallback is a
 // host/standard discrepancy (see test/host/plugin.test.ts); this test proves the contract behaviour the plugin relies on.
 import { describe, expect, test } from "vitest"
 import { connectMcpServer } from "@we-the-rebel-alliance/plugin-contract/kit"

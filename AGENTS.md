@@ -35,7 +35,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 | `npm run bundle` | one self-contained `dist/index.js`, and the `NOTICE` check; the committed `dist/` must match |
 | `npm test` | the unit tests |
 | `npm run conformance` | replays `fixtures/conformance.json` through the handlers |
-| `npm run test:host` | the built bundle in the real embedded OpenCode 2.4.1 host |
+| `npm run test:host` | the built bundle in the real embedded OpenCode 2.4.5 host |
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run test:kit` | `plugin-kit check`: conformance, T0/T1, docs drift, forbidden, doc files, bundled kit |
 | `npm run brand:check` | the brand guard, self-test first: no product name in a runtime path or its code |
@@ -62,7 +62,7 @@ mkdocs.yml               the Material theme and the nav for the docs site
 docs/                    index, getting started, guides, reference and development; the generated pages stay at docs/
 test/unit/               handlers, provider, request, errors, options, skills, accounts, the repository style
 test/conformance/        the recorded fixture replayed through the handlers
-test/host/               the built bundle in the real 2.4.1 host, against a loopback fake
+test/host/               the built bundle in the real 2.4.5 host, against a loopback fake
 test/pack/               the packed tarball
 test/support/            the invented Specter and the fixture helpers
 fixtures/conformance.json  two synthetic accounts, recorded and redacted
@@ -91,7 +91,7 @@ manifest's `icons` are the one icon declaration, and `plugin-kit check` validate
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete rather
    than deprecate.
 9. **One provider endpoint**, named once in `src/provider/endpoints.ts`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final. No pinned methods, no
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final. No pinned methods, no
     per-request hooks.
 
 ## Contract wiring
