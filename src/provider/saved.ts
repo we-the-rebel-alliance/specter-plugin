@@ -82,46 +82,46 @@ import { ProviderError, failureOf, refuse } from "./errors.js"
 import type { ApiOutput, RestInput } from "./request.js"
 
 /** The plugin's package name: every page names it. */
-export const PACKAGE = "@we-the-rebel-alliance/specter-plugin"
+const PACKAGE = "@we-the-rebel-alliance/specter-plugin"
 /** The source's name, the `source` input the descriptor gives it. */
 export const SOURCE = "saved"
 /** The scope key a person confirms: the saved company search's id. */
-export const SCOPE_KEY = "search"
+const SCOPE_KEY = "search"
 /** The most bytes of JSON one page holds: the descriptor's `maxBytes`, the host's RPC cap. */
-export const MAX_BYTES = 65_536
+const MAX_BYTES = 65_536
 /** The most companies one vendor read returns, and so the most one page lists. */
-export const MAX_PAGE = 25
+const MAX_PAGE = 25
 /** The companies before a page's offset read again with it: a back-shift of fewer than this is recovered. */
-export const OVERLAP = 5
+const OVERLAP = 5
 /** The companies just before a window's offset, by position, that the cursor always keeps. */
-export const TAIL = OVERLAP + 10
+const TAIL = OVERLAP + 10
 /** How far before a window's first answer the next window starts: an assumption (A2). */
-export const LOOKBACK_MS = 2 * 60_000
+const LOOKBACK_MS = 2 * 60_000
 const LOOKBACK_S = LOOKBACK_MS / 1000
 /** The bytes of a company id's SHA-256 the cursor carries, never the id: 40 bits, packed as bytes. */
-export const HASH_BYTES = 5
+const HASH_BYTES = 5
 /** The most company hashes the cursor carries, the tail aside. */
-export const CARRY = 64
+const CARRY = 64
 /** The first and last companies of each carried list kept longest. */
-export const HEAD = 8
-export const RECENT = 10
+const HEAD = 8
+const RECENT = 10
 /** The most earlier windows whose companies the cursor keeps apart, each until its own line passes. */
-export const MAX_GROUPS = 4
+const MAX_GROUPS = 4
 /** The furthest offset one window pages to: ten million companies, past anything 60 days of a search can hold. */
-export const MAX_OFFSET = 9_999_999
+const MAX_OFFSET = 9_999_999
 /** Specter tracks additions to a saved search for 60 days; an older cutoff answers 422 rather than a partial answer. */
-export const RETENTION_DAYS = 60
+const RETENTION_DAYS = 60
 const RETENTION_MS = RETENTION_DAYS * 86_400_000
 /** How far inside Specter's window a restart line sits, so clock skew between the two never asks for the very edge. */
 const RESTART_GRACE_MS = 3_600_000
 /** The local clock is pulled back (or forward, for an upper bound) this far when an answer carries no `Date`. */
-export const CLOCK_MARGIN_MS = 5_000
+const CLOCK_MARGIN_MS = 5_000
 /** The most bytes this source reads into memory: a page of records, which it keeps only ids and names from. */
-export const SOURCE_INLINE_BYTES = 8 * 1024 * 1024
+const SOURCE_INLINE_BYTES = 8 * 1024 * 1024
 /** The event kind: a company Specter added to a saved search. No core kind fits. */
-export const EVENT_KIND = "x-specter/company"
+const EVENT_KIND = "x-specter/company"
 /** The prefix of every `external_id`, so an id says what it is. */
-export const EXTERNAL_PREFIX = "company:"
+const EXTERNAL_PREFIX = "company:"
 
 /** One REST read, as the plugin's request layer sends it; a fixture answers it in the tests. */
 export type Read = (input: RestInput) => Promise<ApiOutput>
@@ -156,7 +156,7 @@ const pack = (hashes: readonly string[]): string => Buffer.from(hashes.join(""),
 /** Epoch seconds, rounded down: a cutoff rounded down asks for more, never less. */
 const secondsOf = (ms: number): number => Math.floor(ms / 1000)
 /** A cutoff as Specter's `new_results_after` takes it. */
-export const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString()
+const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString()
 
 /** A fresh window at a cutoff: what a read from `since` starts with, and what a gap restarts at. */
 function windowAt(w: number, gapAnswered = false): Position {
@@ -178,7 +178,7 @@ function stateOf(position: Position): Record<string, unknown> {
 }
 
 /** A cursor for a position: the codec refuses one over 1,024 characters, which `maxCursorLength` proves cannot happen. */
-export function cursorOf(account: string, search: string, position: Position): string {
+function cursorOf(account: string, search: string, position: Position): string {
   return encodeBoundCursor(bindingOf(account, search), stateOf(position))
 }
 
@@ -245,7 +245,7 @@ function positionOf(cursor: string, account: string, search: string): Position {
 }
 
 /** One company as a contract event: metadata only (id, name), never prose, and a link only when Specter gives one. */
-export function toEvent(account: string, company: CompanyRecord, observedAt: string): SourceEvent {
+function toEvent(account: string, company: CompanyRecord, observedAt: string): SourceEvent {
   return makeEvent({
     source: SOURCE,
     account,
@@ -264,14 +264,14 @@ export function toEvent(account: string, company: CompanyRecord, observedAt: str
 }
 
 /** What one results page cost: one credit per company Specter returned, which is what its reference states. */
-export const costOf = (results: number): EventsCost | undefined => (results > 0 ? { units: [{ per: "company", count: results }] } : undefined)
+const costOf = (results: number): EventsCost | undefined => (results > 0 ? { units: [{ per: "company", count: results }] } : undefined)
 
 /**
  * The vendor page size for a caller's `limit`: never more than the caller asked for and never more than MAX_PAGE, so a
  * page's new companies always fit the page; from OVERLAP up, a multiple of it, so every offset a window reaches is one
  * the full overlap can be read before.
  */
-export function pageSizeFor(limit: number): number {
+function pageSizeFor(limit: number): number {
   if (limit < OVERLAP) return Math.max(1, limit)
   return Math.min(MAX_PAGE, Math.floor(limit / OVERLAP) * OVERLAP)
 }
@@ -283,7 +283,7 @@ function divisorOf(offset: number, most: number): number {
 }
 
 /** One vendor read: Specter's `page` and `limit`. */
-export interface VendorRead {
+interface VendorRead {
   readonly page: number
   readonly limit: number
 }
@@ -292,7 +292,7 @@ export interface VendorRead {
  * The reads one call makes at `offset`: the page there, as large as the caller's limit allows and the offset divides, and
  * after the first page the overlap before it, read first. Together at most MAX_CALL_CREDITS companies.
  */
-export function readsFor(offset: number, limit: number): { readonly main: VendorRead; readonly overlap?: VendorRead } {
+function readsFor(offset: number, limit: number): { readonly main: VendorRead; readonly overlap?: VendorRead } {
   const size = pageSizeFor(limit)
   if (offset === 0) return { main: { page: 0, limit: size } }
   const main = divisorOf(offset, size)
@@ -300,7 +300,7 @@ export function readsFor(offset: number, limit: number): { readonly main: Vendor
   return { overlap: { page: offset / overlap - 1, limit: overlap }, main: { page: offset / main, limit: main } }
 }
 
-export interface ListingOptions {
+interface ListingOptions {
   /** The read and the owner, from the team key; NEEDS_SIGN_IN when none is connected. */
   readonly open: () => Promise<SourceAccess>
   /** The clock, for `since` and a page's observation time; Date.now in the plugin, fixed in the tests. */

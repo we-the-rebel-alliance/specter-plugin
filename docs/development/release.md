@@ -26,5 +26,5 @@ Only the owner decides a release; an agent never pushes a tag on its own.
 
 ## The version line
 
-Versions follow semantic versioning. The first release is `v0.0.0`. While the plugin is `0.x`, a minor release may
-break; only the latest release is supported, and the security policy says so.
+Versions follow semantic versioning, and only the latest release is supported. Releases are cut by the maintainer, never
+by an agent, from a clean, level `master`.

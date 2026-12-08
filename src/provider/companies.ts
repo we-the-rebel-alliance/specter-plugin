@@ -28,7 +28,7 @@ export interface CompanyRecord {
 }
 
 /** A saved search, as `GET /searches` lists it. */
-export interface SavedSearch {
+interface SavedSearch {
   readonly id: number
   readonly name?: string
   readonly product_type?: string
@@ -151,7 +151,7 @@ export function savedSearchOption(search: SavedSearch): SavedSearchOption {
 }
 
 /** One company as a tool shows it: the fields this plugin reads, camel-cased, and nothing else. */
-export interface CompanyView {
+interface CompanyView {
   readonly id: string
   readonly name?: string
   readonly domain?: string
@@ -190,7 +190,7 @@ export function companyView(company: CompanyRecord): CompanyView {
 }
 
 /** One match from the free Find-company-ID call. */
-export interface ResolveMatch {
+interface ResolveMatch {
   readonly id: string
   readonly name?: string
   readonly domain?: string

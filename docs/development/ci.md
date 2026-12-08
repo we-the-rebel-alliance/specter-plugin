@@ -19,7 +19,7 @@ The plugin's gate is the organisation's reusable plugin workflow, called as the 
 | `brand` | `npm run brand:check`: `scripts/brand-guard.mjs --self-test`, then the guard over every tracked runtime path and its code. A planted name, a stale allowlist entry or a product name in a path fails. |
 | `ci` | the one required check: it passes only when every job it needs passed. |
 
-`conformance`, `host` and `pack` are the three steps of the old `check` script that the reusable workflow does not run.
+`conformance`, `host` and `pack` are the three stages the reusable workflow does not run.
 `docs` and `brand` are the two checks the reusable workflow leaves to the repository: the faces it ships and the
 brand guard. The calling job is not named `ci`, because a called workflow reports its checks as
 `<caller> / <callee>`, and the organisation's ruleset requires a check named exactly `ci`; the top-level `ci` job

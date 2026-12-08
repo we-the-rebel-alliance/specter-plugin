@@ -61,7 +61,7 @@ const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] 
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
 const PINNED = "9845d9676dc7424f09171cec82ebefa97e77b88a"
 
-/** The steps of the old `check` script that the reusable plugin CI does not run, each as its own job. */
+/** The three suites the reusable plugin CI does not run, each as its own job. */
 const SUITES = [
   ["conformance", "npm run conformance"],
   ["host", "npm run test:host"],

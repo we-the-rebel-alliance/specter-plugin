@@ -15,7 +15,7 @@ export const ACCOUNTS = { work: {}, personal: {} }
 const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { "content-type": "application/json", date: "Fri, 20 Nov 2026 09:00:00 GMT" } })
 
 /** A fetch that answers the four endpoints the plugin uses, from the invented data. */
-export const inventedFetch = async (url: string, init: RequestInit) => {
+const inventedFetch = async (url: string, init: RequestInit) => {
   const parsed = new URL(url)
   const results = /^\/api\/v1\/searches\/companies\/([0-9]+)\/results$/.exec(parsed.pathname)
   if (results !== null) {
@@ -33,7 +33,7 @@ export const inventedFetch = async (url: string, init: RequestInit) => {
 }
 
 /** The provider over the invented Specter, at the fixed clock. */
-export function inventedProvider(): SpecterProvider {
+function inventedProvider(): SpecterProvider {
   return createProvider({ key: async () => INVENTED_KEY, timeoutMs: 1000, fetch: inventedFetch as never, now: () => FIXED_NOW })
 }
 

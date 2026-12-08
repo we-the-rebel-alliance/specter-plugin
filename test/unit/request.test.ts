@@ -26,8 +26,8 @@ const deps = (fetch: Fetch, over: Record<string, unknown> = {}) => ({ key: KEY, 
 describe("the REST target", () => {
   test("accepts a relative path and its query, and sends the key only under the base", () => {
     const target = restTarget({ path: "/searches/companies/5432/results", query: { page: 0, limit: 25 } })
-    expect(target.url.href).toBe(`${BASE}/searches/companies/5432/results?page=0&limit=25`)
-    expect(onRestBase(target.url)).toBe(true)
+    expect(target.href).toBe(`${BASE}/searches/companies/5432/results?page=0&limit=25`)
+    expect(onRestBase(target)).toBe(true)
     expect(onRestBase(new URL("https://elsewhere.example/api/v1/searches"))).toBe(false)
     expect(onRestBase(new URL("http://app.tryspecter.com/api/v1/searches"))).toBe(false)
   })

@@ -32,8 +32,7 @@
     "test:pack": "node scripts/check.mjs pack",
     "test:kit": "node scripts/check.mjs kit",
     "brand:check": "node scripts/check.mjs brand",
-    "docs": "plugin-kit docs",
-    "docs:check": "plugin-kit docs --check"
+    "docs": "plugin-kit docs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

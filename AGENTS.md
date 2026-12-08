@@ -60,7 +60,8 @@ scripts/brand-guard.mjs  the runtime brand guard, with its --self-test
 scripts/brand-allowlist.json  the allowlist, empty until a wire name must stay
 mkdocs.yml               the Material theme and the nav for the docs site
 docs/                    index, getting started, guides, reference and development; the generated pages stay at docs/
-test/unit/               handlers, provider, request, errors, options, skills, accounts, the repository style
+test/unit/               handlers, provider, request, errors, options, skills, accounts, the repository style, and the
+                         dead-surface and error-page guards
 test/conformance/        the recorded fixture replayed through the handlers
 test/host/               the built bundle in the real 2.4.5 host, against a loopback fake
 test/pack/               the packed tarball

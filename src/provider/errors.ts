@@ -6,7 +6,7 @@ import type { ApiOutput } from "./request.js"
 import { API_CONSOLE_URL, SUPPORT_EMAIL } from "./endpoints.js"
 
 /** The contract codes a Specter failure maps to. */
-export type ProviderCode = "NEEDS_SIGN_IN" | "RATE_LIMITED" | "BUDGET_EXCEEDED" | "CURSOR_EXPIRED" | "CURSOR_INVALID" | "INPUT_INVALID" | "SOURCE_UNKNOWN" | "TOO_LARGE" | "UNAVAILABLE"
+type ProviderCode = "NEEDS_SIGN_IN" | "RATE_LIMITED" | "CURSOR_EXPIRED" | "CURSOR_INVALID" | "INPUT_INVALID" | "SOURCE_UNKNOWN" | "TOO_LARGE" | "UNAVAILABLE"
 
 /**
  * A refusal from the provider layer. It carries `code`, `what` and `next` in the contract's form, so `register` maps it
@@ -36,28 +36,6 @@ export class ProviderError extends Error {
 
 export function refuse(code: ProviderCode, what: string, next: string, extra: { readonly retryAfterSec?: number; readonly since?: string } = {}): never {
   throw new ProviderError({ code, what, next, ...extra })
-}
-
-const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
-
-/** Specter's `errorCode`, only when it looks like a code: never free text. */
-export function errorCodeOf(body: unknown): string | undefined {
-  const code = record(body) ? body["errorCode"] : undefined
-  return typeof code === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(code) ? code : undefined
-}
-
-/** X-Request-ID, only when it looks like an ID (Specter sends a UUID, or echoes the caller's). */
-export function requestIdOf(headers: Headers): string | undefined {
-  const id = headers.get("x-request-id")?.trim()
-  return id && /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : undefined
-}
-
-/** A header's value as a non-negative finite number (a count, or seconds), or undefined. */
-export function headerNumber(headers: Headers, name: string): number | undefined {
-  const raw = headers.get(name)
-  if (raw === null || raw.trim() === "") return undefined
-  const seconds = Number(raw)
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined
 }
 
 /** The 403 codes that refuse a member's key itself, rather than one endpoint. */

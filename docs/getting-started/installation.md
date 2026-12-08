@@ -16,7 +16,7 @@
 opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.4
 ```
 
-`v0.0.4` is the current release on release line 2. Restart OpenCode so the plugin's setup runs.
+`v0.0.4` is the current release. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 

@@ -6,7 +6,7 @@ const KNOWN_OPTIONS = new Set(["access", "accounts", "allowUntestedHost", "reque
 /** The `requestTimeoutMs` bounds, as the manifest's options schema declares them. */
 export const TIMEOUT = { default: 30_000, min: 5_000, max: 120_000 } as const
 
-export function optionsInvalid(reason: string): never {
+function optionsInvalid(reason: string): never {
   throw new Error(`OPTIONS_INVALID: ${reason} Next step: fix the plugin's options in opencode.json, then reload OpenCode.`)
 }
 
