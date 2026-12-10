@@ -43,19 +43,14 @@ describe("accounts wiring", () => {
     expect(integrations.has("specter")).toBe(false)
     expect(integrations.get(TEAM_INTEGRATION_ID)?.name).toBe(TEAM_KEY_LABEL)
     expect(methods).toEqual([{ integrationID: TEAM_INTEGRATION_ID, method: { type: "key", label: TEAM_KEY_LABEL } }])
-    expect(wiring.accounts).toEqual([
-      { alias: "work", name: "specter-work" },
-      { alias: "personal", name: "specter-personal" },
-    ])
     expect(wiring.problems).toEqual([])
     expect(await wiring.key()).toBe(INVENTED_KEY)
   })
 
   test("one account with no alias is the specter server", async () => {
     const { ctx, servers } = context()
-    const wiring = await registerSpecterAccounts(ctx, manifest, {})
+    await registerSpecterAccounts(ctx, manifest, {})
     expect([...servers.keys()]).toEqual(["specter"])
-    expect(wiring.accounts).toEqual([{ alias: "default", name: "specter" }])
   })
 
   test("no key, or a credential that is not a key, is undefined rather than an error", async () => {

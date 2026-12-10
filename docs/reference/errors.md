@@ -4,7 +4,7 @@ Every failure reads `CODE: What happened. Next step: What to do.` The code is st
 the next step says what a person can do now.
 
 The full table of codes is generated from the contract into the
-[README](https://github.com/we-the-rebel-alliance/specter-plugin#errors), one line for each.
+[README](https://github.com/we-the-rebel-alliance/specter-plugin#reference), one line for each.
 
 ## The common ones
 
@@ -20,7 +20,8 @@ The full table of codes is generated from the contract into the
   restarts at the earliest line Specter keeps.
 - **`RATE_LIMITED`**: Specter's rate limit or the team's credit budget stopped the read. The error carries Specter's
   wait; wait for it rather than retrying in a loop.
-- **`TOO_LARGE`**: one event is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes`.
+- **`TOO_LARGE`**: one event is larger than the source's 65,536-byte page budget. The read is refused rather than
+  answered as a cut page; the event itself is too large for this source.
 - **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. Raise `options.access`, or
   approve the ask.
 - **`INPUT_INVALID`**: the input does not match the method's schema, or Specter refused a field. Read the tool's schema

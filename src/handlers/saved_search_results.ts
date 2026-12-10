@@ -2,13 +2,12 @@
 // It spends credits (1 per result returned), so the manifest gives it `effect: "ask"`. For a feed with a cursor, use
 // events_list.
 import { companyView } from "../provider/companies.js"
+import { MAX_INLINE_BYTES } from "../provider/request.js"
 import { COMPANY_VIEW, COST, STRING, TRUST } from "./schemas.js"
 import type { HandlerDeps } from "./types.js"
 
 /** The most results one call returns: Specter takes up to 5000, and a page that size is not an answer. */
 const RESULTS_MAX = 100
-/** The inline cap a tool's answer keeps: the request layer's default, so a page that big is reported as cut. */
-const MAX_TOOL_INLINE_BYTES = 100_000
 
 const RESULTS_INPUT = {
   type: "object",
@@ -63,7 +62,7 @@ export function createSavedSearchResultsHandler(deps: HandlerDeps) {
         call.signal,
       )
       const note = answer.truncated
-        ? `Specter returned ${answer.credits} and charged for them; this answer was cut at ${MAX_TOOL_INLINE_BYTES.toLocaleString("en-GB")} bytes, so only ${answer.companies.length} are shown. Lower limit to see the rest.`
+        ? `Specter returned ${answer.credits} and charged for them; this answer was cut at ${MAX_INLINE_BYTES.toLocaleString("en-GB")} bytes, so only ${answer.companies.length} are shown. Lower limit to see the rest.`
         : "Specter charges one credit per result returned; it publishes no price per credit."
       return {
         searchId: answer.searchId,

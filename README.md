@@ -98,11 +98,12 @@ check. [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/deve
 
 ## Release
 
-A release is the tag `v<version>` on a `master` commit whose CI passed. `npx plugin-kit release <version>` writes the
-`CHANGELOG.md` section and the version, and makes one commit and one tag; the owner pushes them. The Release workflow
-calls the organisation's reusable plugin release, which checks the tag, packs the committed `dist/` with the
-conformance report and bare-name `SHA256SUMS`, and creates the GitHub Release. Nothing is published to npm: a consumer
-pins the tag, and the committed `dist/index.js` is what the tag installs. Only the owner decides a release.
+A release is the tag `v<version>` on a `master` commit whose CI passed. The version and the `CHANGELOG.md` section are
+prepared in a pull request first; `npx plugin-kit release <version>` then checks that they name the tag and makes the one
+tag, and the owner pushes it. The Release workflow calls the organisation's reusable plugin release, which checks the tag,
+packs the committed `dist/` with the conformance report and bare-name `SHA256SUMS`, and creates the GitHub Release.
+Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag installs. Only the
+owner decides a release.
 
 ## Licence
 

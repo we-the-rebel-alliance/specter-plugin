@@ -27,7 +27,7 @@ npm run check
 
 | Suite | Proves |
 | --- | --- |
-| `test/unit` | each handler's schema and refusal, the provider's records and previews, the cursor and its gap, the request's redirects and retries, the options, the skills loader, the accounts, and the dead-surface and error-page guards. |
+| `test/unit` | each handler's schema and refusal, the provider's records and views, the cursor and its gap, the request's redirects and retries, the options, the skills loader, the accounts, and the dead-surface and error-page guards. |
 | `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`. |
 | `test/host` | the bundle's id, namespace, tools, RPC, status, access rules and skills in the real 2.4.5 host. |
 | `test/pack` | the tarball's files, and that its entry loads. |

@@ -14,7 +14,7 @@ import { API_KEY_HEADER, REST_BASE } from "./endpoints.js"
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
 /** Inline result cap, in bytes of JSON. */
-const MAX_INLINE_BYTES = 100_000
+export const MAX_INLINE_BYTES = 100_000
 /** Most bytes read from one response into memory. */
 const MAX_READ_BYTES = 10 * 1024 * 1024
 const MAX_REDIRECTS = 5
@@ -25,8 +25,6 @@ const MAX_ATTEMPTS = 3
 const BASE_DELAY_MS = 1_000
 /** The longest wait between attempts, a named wait included; a longer named wait ends the retries. */
 const MAX_DELAY_MS = 30_000
-const TRUST = { specterContent: "untrusted" } as const
-
 type Method = "GET" | "POST"
 
 /**
@@ -89,7 +87,6 @@ export interface ApiOutput {
   /** For a failure: Specter's `errorCode` when it sent a plain one. */
   readonly error?: { readonly errorCode?: string }
   readonly attempts: number
-  readonly trust: typeof TRUST
 }
 
 /** Characters a path segment holds as themselves (RFC 3986 pchar); percent-encoding one only hides it. */
@@ -352,7 +349,6 @@ function finish(response: Response, body: Body, attempts: number, input: RestInp
     ...(serverTime ? { serverTime } : {}),
     ...(errorCode === undefined ? {} : { error: { errorCode } }),
     attempts,
-    trust: TRUST,
   }
 }
 
