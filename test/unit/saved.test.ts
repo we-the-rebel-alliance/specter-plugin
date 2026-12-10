@@ -101,7 +101,7 @@ describe("the saved-search feed", () => {
   })
 
   test("a provider failure is the contract's refusal", async () => {
-    const read: Read = async () => ({ ok: false, status: 401, truncated: false, error: { errorCode: "API_KEY_NOT_VALID" }, attempts: 1, trust: { specterContent: "untrusted" } })
+    const read: Read = async () => ({ ok: false, status: 401, truncated: false, error: { errorCode: "API_KEY_NOT_VALID" }, attempts: 1 })
     await expect(listEvents(firstInput, { open: open(read), now: FIXED_NOW, account: "work" })).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })
   })
 

@@ -19,10 +19,8 @@ export class ProviderError extends Error {
   readonly next: string
   /** For a RATE_LIMITED answer: the wait Specter named, in seconds. */
   readonly retryAfterSec?: number
-  /** For CURSOR_EXPIRED: the earliest line Specter still serves. */
-  readonly since?: string
 
-  constructor(init: { readonly code: ProviderCode; readonly what: string; readonly next: string; readonly retryAfterSec?: number; readonly since?: string }) {
+  constructor(init: { readonly code: ProviderCode; readonly what: string; readonly next: string; readonly retryAfterSec?: number }) {
     const what = init.what.replace(/[.\s]+$/, "")
     super(`${init.code}: ${what}. Next step: ${init.next}`)
     this.name = "ProviderError"
@@ -30,11 +28,10 @@ export class ProviderError extends Error {
     this.what = what
     this.next = init.next
     if (init.retryAfterSec !== undefined) this.retryAfterSec = init.retryAfterSec
-    if (init.since !== undefined) this.since = init.since
   }
 }
 
-export function refuse(code: ProviderCode, what: string, next: string, extra: { readonly retryAfterSec?: number; readonly since?: string } = {}): never {
+export function refuse(code: ProviderCode, what: string, next: string, extra: { readonly retryAfterSec?: number } = {}): never {
   throw new ProviderError({ code, what, next, ...extra })
 }
 
@@ -80,7 +77,6 @@ export function failureOf(answer: ApiOutput): ProviderError {
       code: "CURSOR_EXPIRED",
       what: "Specter answered HTTP 422: it tracks additions to a saved search for 60 days, and the cursor's watermark is older",
       next: "The source answers a gap and restarts from the earliest line Specter can still serve; call events_list again with the cursor it answered.",
-      ...(answer.serverTime === undefined ? {} : { since: answer.serverTime }),
     })
   }
   if (answer.status === 400 || answer.status === 422) {

@@ -32,11 +32,8 @@ interface SavedSearch {
   readonly id: number
   readonly name?: string
   readonly product_type?: string
-  readonly query_id?: string
   readonly new_count?: number
   readonly full_count?: number
-  readonly owner_id?: string
-  readonly is_global?: boolean
 }
 
 /** One saved search as the scope-suggest answer shows it: the contract's `{ id, label }` shape. */
@@ -127,11 +124,8 @@ export function searchesOf(data: unknown): SavedSearch[] {
         id,
         ...(text(item["name"], 200) === undefined ? {} : { name: text(item["name"], 200) }),
         ...(text(item["product_type"], 40) === undefined ? {} : { product_type: text(item["product_type"], 40) }),
-        ...(text(item["query_id"], 64) === undefined ? {} : { query_id: text(item["query_id"], 64) }),
         ...(whole(item["new_count"]) === undefined ? {} : { new_count: whole(item["new_count"]) }),
         ...(whole(item["full_count"]) === undefined ? {} : { full_count: whole(item["full_count"]) }),
-        ...(text(item["owner_id"], 64) === undefined ? {} : { owner_id: text(item["owner_id"], 64) }),
-        ...(typeof item["is_global"] === "boolean" ? { is_global: item["is_global"] } : {}),
       },
     ]
   })

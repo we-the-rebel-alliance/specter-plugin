@@ -13,7 +13,6 @@ import { mcpServerConfig, TEAM_INTEGRATION_ID, TEAM_KEY_LABEL } from "./provider
 
 /** What the wiring did, and what it could not. */
 interface AccountsWiring {
-  readonly accounts: readonly { readonly alias: string; readonly name: string }[]
   /** Problems for status, each one sentence; empty when every registration succeeded. */
   readonly problems: readonly string[]
   /** The team key at call time; undefined when /connect has no key. Never throws. */
@@ -45,7 +44,6 @@ export async function registerSpecterAccounts(context: Plugin.Context, manifest:
   }
 
   return {
-    accounts: accounts.accounts,
     problems,
     key: async () => {
       try {

@@ -60,9 +60,10 @@ for development only: it is not an install. The install users run is the release
 
 ## Releases
 
-Versions follow semantic versioning, and only the latest release is supported. Releases are cut by the maintainer with
-`npx plugin-kit release <version>` on a clean, level `master`, and CI publishes the GitHub release on the tag with
-`dist/`, `SHA256SUMS` and the conformance report. Never push a tag yourself.
+Versions follow semantic versioning, and only the latest release is supported. Releases are cut by the maintainer, never
+by an agent, from a clean, level `master`, with `npx plugin-kit release <version>` run on a pull request that already
+sets the version and the `CHANGELOG.md` section. CI publishes the GitHub release on the tag with `dist/`, `SHA256SUMS`
+and the conformance report. Never push a tag yourself.
 
 CI runs on the organisation's `boxd-public` runners. The `plugin` job calls the organisation's reusable plugin
 workflow: lint, typecheck, the committed bundle, the unit tests, `plugin-kit check`, the generated-doc check, the docs

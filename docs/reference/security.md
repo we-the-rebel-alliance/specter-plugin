@@ -35,7 +35,7 @@ which endpoints it may reach, and a `403 NOT_PERMITTED` says the plan excludes o
 - Nothing is cached. The plugin stores no response, no cursor and no credential; the consumer keeps its own cursor bound
   to plugin, source, account and scope.
 - Fixtures and tests are invented: no real company, person, key or token is committed. The conformance fixture is
-  redacted with `plugin-kit record --check` in CI.
+  redacted with `plugin-kit record`, which a person runs before committing it.
 
 ## Writes and grants
 

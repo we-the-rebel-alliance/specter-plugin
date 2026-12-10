@@ -4,7 +4,7 @@ Every failure reads `CODE: What happened. Next step: What to do.` The code is st
 the next step says what a person can do now.
 
 The full table of codes is generated from the contract into the
-[README](https://github.com/we-the-rebel-alliance/specter-plugin#errors), one line for each.
+[README](https://github.com/we-the-rebel-alliance/specter-plugin#reference), one line for each.
 
 ## The common ones
 
@@ -20,7 +20,8 @@ The full table of codes is generated from the contract into the
   restarts at the earliest line Specter keeps.
 - **`RATE_LIMITED`**: Specter's rate limit or the team's credit budget stopped the read. The error carries Specter's
   wait; wait for it rather than retrying in a loop.
-- **`TOO_LARGE`**: one event is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes`.
+- **`TOO_LARGE`**: one event is larger than the source's 65,536-byte page budget. The read is refused rather than
+  answered as a cut page; the event itself is too large for this source.
 - **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. Raise `options.access`, or
   approve the ask.
 - **`INPUT_INVALID`**: the input does not match the method's schema, or Specter refused a field. Read the tool's schema
@@ -37,6 +38,9 @@ The full table of codes is generated from the contract into the
 - **`SOURCE_UNKNOWN`**: `events_list` or `probe` named a source this plugin does not have. Both serve `specter.saved`;
   pass `"saved"`, or leave `source` out.
 
-The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED`, `GRANT_INVALID` and
-`SOURCE_DISABLED` belong to a plugin that writes, schedules or turns a source off, and `BUDGET_EXCEEDED` to a plugin that
-enforces a budget; this one declares no action, no bus event and no budget, so a call never reaches them.
+A grant sent to the RPC door is `GRANT_INVALID`: this plugin registers no grant verifier, so it cannot accept a grant.
+Use a permission ask in a session instead.
+
+The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED` and `SOURCE_DISABLED` belong to a
+plugin that writes, schedules or turns a source off, and `BUDGET_EXCEEDED` to a plugin that enforces a budget; this one
+declares no action, no bus event and no budget, so a call never reaches them.

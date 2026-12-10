@@ -39,8 +39,8 @@ line; apply the page, then read on with the cursor it returns. See [automations]
 
 ## A page is `TOO_LARGE`
 
-One event or one page is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes` where the
-consumer is built.
+One event is larger than the source's 65,536-byte page budget. The read is refused rather than answered as a cut page:
+a cut page would lose history. The event itself is too large for this source, so it cannot be delivered as it stands.
 
 ## A Specter MCP tool is missing
 

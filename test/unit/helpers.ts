@@ -71,7 +71,6 @@ export function answer(data: unknown, itemsReturned?: number): ApiOutput {
     ...(itemsReturned === undefined ? {} : { itemsReturned }),
     serverTime: SERVER_TIME,
     attempts: 1,
-    trust: { specterContent: "untrusted" },
   }
 }
 

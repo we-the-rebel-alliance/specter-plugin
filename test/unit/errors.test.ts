@@ -8,7 +8,6 @@ const failure = (status: number, errorCode?: string, extra: Partial<ApiOutput> =
   truncated: false,
   ...(errorCode === undefined ? {} : { error: { errorCode } }),
   attempts: 1,
-  trust: { specterContent: "untrusted" },
   ...extra,
 })
 
