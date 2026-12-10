@@ -38,6 +38,9 @@ The full table of codes is generated from the contract into the
 - **`SOURCE_UNKNOWN`**: `events_list` or `probe` named a source this plugin does not have. Both serve `specter.saved`;
   pass `"saved"`, or leave `source` out.
 
-The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED`, `GRANT_INVALID` and
-`SOURCE_DISABLED` belong to a plugin that writes, schedules or turns a source off, and `BUDGET_EXCEEDED` to a plugin that
-enforces a budget; this one declares no action, no bus event and no budget, so a call never reaches them.
+A grant sent to the RPC door is `GRANT_INVALID`: this plugin registers no grant verifier, so it cannot accept a grant.
+Use a permission ask in a session instead.
+
+The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED` and `SOURCE_DISABLED` belong to a
+plugin that writes, schedules or turns a source off, and `BUDGET_EXCEEDED` to a plugin that enforces a budget; this one
+declares no action, no bus event and no budget, so a call never reaches them.
