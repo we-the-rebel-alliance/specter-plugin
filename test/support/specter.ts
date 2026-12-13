@@ -64,6 +64,7 @@ export function inventedCall(account: string, unguardedAgents: readonly string[]
     signal: new AbortController().signal,
     progress: async () => {},
     account,
+    traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     unguardedAgents: async () => ({ ok: true as const, agents: unguardedAgents }),
     door: "rpc",
   } as unknown as MethodCall

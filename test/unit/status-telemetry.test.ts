@@ -37,8 +37,8 @@ function events(): readonly Written[] {
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => {
-      const event = JSON.parse(line) as { readonly type: string; readonly data: Readonly<Record<string, { readonly value: unknown }>> }
-      return { type: event.type, account: event.data["account"]?.value, state: event.data["state"]?.value }
+      const event = JSON.parse(line) as { readonly type: string; readonly data: Readonly<Record<string, unknown>> }
+      return { type: event.type, account: event.data["account"], state: event.data["state"] }
     })
 }
 
@@ -54,8 +54,8 @@ describe("the status path's account events", () => {
 
     await handlers["status"]!.run({}, inventedCall("work"))
     expect(events()).toEqual([
-      { type: "account.needs_sign_in.v1", account: "work", state: "needs_sign_in" },
-      { type: "account.signed_in.v1", account: "personal", state: "ready" },
+      { type: "account.needs_sign_in@1", account: "work", state: "needs_sign_in" },
+      { type: "account.signed_in@1", account: "personal", state: "ready" },
     ])
 
     await handlers["status"]!.run({}, inventedCall("work"))
@@ -64,11 +64,11 @@ describe("the status path's account events", () => {
     state = "connected"
     await handlers["status"]!.run({}, inventedCall("work"))
     expect(events()).toHaveLength(3)
-    expect(events()[2]).toEqual({ type: "account.signed_in.v1", account: "work", state: "ready" })
+    expect(events()[2]).toEqual({ type: "account.signed_in@1", account: "work", state: "ready" })
 
     state = "needs_auth"
     await handlers["status"]!.run({}, inventedCall("work"))
     expect(events()).toHaveLength(4)
-    expect(events()[3]).toEqual({ type: "account.signed_out.v1", account: "work", state: "needs_sign_in" })
+    expect(events()[3]).toEqual({ type: "account.signed_out@1", account: "work", state: "needs_sign_in" })
   })
 })
