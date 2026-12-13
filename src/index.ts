@@ -52,7 +52,7 @@ export default Plugin.define({
         servers: () => serversOf(ctx),
         problems: () => problems,
       })
-      const registration = await register(ctx, manifest, handlers)
+      const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
       return async () => {
         await registration.dispose()
         await skillRegistration.dispose()

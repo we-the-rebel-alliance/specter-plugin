@@ -8,6 +8,7 @@
 // and not yet confirmed live (https://api.tryspecter.com/api-ref/errors.md): retry only 429 and 5xx, never 400, 401,
 // 403, 404 or 422; stop on 402; on 429 wait for X-RateLimit-Reset (seconds); on 5xx back off from about a second. A 503
 // that names a wait in Retry-After gets that wait.
+import { stripTraceHeaders } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 import { ProviderError } from "./errors.js"
 import { API_KEY_HEADER, REST_BASE } from "./endpoints.js"
 
@@ -229,11 +230,16 @@ async function send(url: URL, input: RestInput, deps: RequestDeps): Promise<Resp
   let current = url
   for (let hop = 0; ; hop++) {
     // The key only to the REST base: a redirect target is checked before this line runs again.
-    const headers: Record<string, string> = {
+    const rawHeaders: Record<string, string> = {
       Accept: "application/json",
       "User-Agent": "specter-plugin",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(onRestBase(current, deps.base) ? { [API_KEY_HEADER]: deps.key } : {}),
+    }
+    const stripped = stripTraceHeaders(rawHeaders)
+    const headers: Record<string, string> = {}
+    for (const [name, value] of Object.entries(rawHeaders)) {
+      if (stripped.has(name)) headers[name] = value
     }
     const timeout = AbortSignal.timeout(deps.timeoutMs)
     const signal = deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout

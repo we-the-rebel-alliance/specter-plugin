@@ -20,6 +20,7 @@ const call = (account = "work", unguarded: readonly string[] = []): MethodCall =
     signal,
     progress: async () => {},
     account,
+    traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     unguardedAgents: async () => ({ ok: true as const, agents: unguarded }),
     door: "rpc",
   }) as unknown as MethodCall

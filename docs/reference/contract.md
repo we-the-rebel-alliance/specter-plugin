@@ -34,8 +34,8 @@ The plugin's API is plugin-contract wire version 1, the manifest's `capabilities
 
 ## Consumes
 
-- `plugin-contract` `v0.4.3`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
-  commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`.
+- `plugin-contract` `v0.5.0`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
+  commit `998140ecede77730e394dbde4dbdbc5fdb253557`.
 - OpenCode's public `@opencode/plugin` 2.4.5 API, pinned to 2.4.5 in `package.json`.
 - Specter's REST API v1 at `https://app.tryspecter.com/api/v1`, and Specter's hosted MCP server at
   `https://mcp.tryspecter.com/mcp`. Neither has a release of ours to pin: the API version is in the path, and the MCP
