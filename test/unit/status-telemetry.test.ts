@@ -42,6 +42,20 @@ function events(): readonly Written[] {
     })
 }
 
+/** The trace context on every written event, so a record continues the call's trace rather than a root one. */
+function traceparents(): readonly (string | undefined)[] {
+  let text: string
+  try {
+    text = readFileSync(logPath, "utf8")
+  } catch {
+    return []
+  }
+  return text
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => (JSON.parse(line) as { readonly traceparent?: string }).traceparent)
+}
+
 describe("the status path's account events", () => {
   test("a changed account writes one event, and a repeated answer writes none", async () => {
     let state: ServerView["state"] = "needs_auth"
@@ -70,5 +84,8 @@ describe("the status path's account events", () => {
     await handlers["status"]!.run({}, inventedCall("work"))
     expect(events()).toHaveLength(4)
     expect(events()[3]).toEqual({ type: "account.signed_out@1", account: "work", state: "needs_sign_in" })
+
+    // Every record continues the call's trace, instead of starting a root one.
+    expect(traceparents()).toEqual(Array.from({ length: 4 }, () => inventedCall("work").traceparent))
   })
 })

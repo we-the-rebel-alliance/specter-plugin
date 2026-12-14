@@ -60,7 +60,10 @@ export function createStatusHandler(deps: HandlerDeps) {
           )
         : []
       if (!plan.ok) problems.push(...plan.problems.map((problem) => line(`OPTIONS_INVALID: ${problem}`)))
-      telemetry.record(accounts)
+      telemetry.record(accounts, {
+        traceparent: call.traceparent,
+        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+      })
 
       // An unreadable agent list is unknown, never zero: `statusAnswer` adds the failed result as a problem, and its
       // list stays empty rather than a zero the handler did not read.

@@ -57,9 +57,9 @@ const HISTORY: readonly (readonly [RegExp, string])[] = [
 /** The files the style holds, besides the README and the docs. */
 const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] as const
 
-/** The organisation's reusable workflows, and the commit of `.github` this repository reviewed. */
+/** The organisation's reusable workflows, the ref the plugin CI tracks and the pinned reusable release. */
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
-const PINNED = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+const RELEASE_PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 
 /** The three suites the reusable plugin CI does not run, each as its own job. */
 const SUITES = [
@@ -182,7 +182,8 @@ describe("the repository style", () => {
   })
 
   test("the README says nothing that happened", () => {
-    const text = prose(read("README.md"))
+    // A link's target is not prose: the managed header links `#30-second-start`, which is an anchor, not issue 30.
+    const text = prose(read("README.md")).replace(/\]\([^)\s]+\)/gu, "]")
     for (const [pattern, what] of HISTORY) expect(text, `the README names ${what}`).not.toMatch(pattern)
   })
 
@@ -280,10 +281,10 @@ describe("the repository style", () => {
     expect(requirements.filter((line) => !line.includes("=="))).toEqual([])
   })
 
-  test("CI calls the org's reusable plugin workflow, pinned, and ci needs every job", () => {
+  test("CI calls the org's reusable plugin workflow and repository check, and ci needs every job", () => {
     const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
-    expect(jobs["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@${PINNED}`)
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true })
+    expect(jobs["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@master`)
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
     for (const [job, command] of SUITES) {
       expect(jobs[job]?.["runs-on"], `${job} does not run on boxd-public`).toBe("boxd-public")
       expect(
@@ -291,10 +292,12 @@ describe("the repository style", () => {
         `${job} does not run ${command}`,
       ).toBe(true)
     }
+    expect(jobs["repo-check"]?.uses).toBe(`${REUSABLE}/reusable-repository-check.yml@master`)
+    expect(jobs["repo-check"]?.with).toEqual({ runner: "boxd-public", kind: "plugin" })
     const ci = jobs["ci"]
     expect(ci?.name).toBe("ci")
     expect(ci?.if).toBe("always()")
-    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job), "docs", "brand"])
+    expect([ci?.needs ?? []].flat()).toEqual(["plugin", ...SUITES.map(([job]) => job), "docs", "brand", "repo-check"])
     expect(stepScripts(".github/workflows/ci.yml").some((script) => script.includes('"$result" != "success"'))).toBe(true)
   })
 
@@ -325,13 +328,15 @@ describe("the repository style", () => {
 
     const self = spawnSync(process.execPath, ["scripts/brand-guard.mjs", "--self-test"], { cwd: root, encoding: "utf8" })
     expect(self.status, self.stderr).toBe(0)
-    const planted = join(root, "src", "planted-brand.ts")
+    // A runtime file the dead-surface scan does not read: the guard and that scan run in parallel test files, and a
+    // planted TypeScript file inside src/ would race it.
+    const planted = join(root, "src", "planted-brand.mjs")
     try {
       for (const name of [OLD_APP, `${OLD_APP}s`, `${OLD_APP}Host`, OLD_TOOL, `${OLD_TOOL}s`, `${OLD_TOOL}Id`, OLD_SHORT, `${OLD_SHORT}s`, `${OLD_SHORT}Id`, OLD_PATH]) {
         writeFileSync(planted, `export const planted = "${name}"\n`)
         const caught = spawnSync(process.execPath, ["scripts/brand-guard.mjs"], { cwd: root, encoding: "utf8" })
         expect(caught.status, `the guard passed the planted name ${name}`).not.toBe(0)
-        expect(caught.stderr).toContain("src/planted-brand.ts")
+        expect(caught.stderr).toContain("src/planted-brand.mjs")
       }
     } finally {
       rmSync(planted, { force: true })
@@ -397,31 +402,40 @@ describe("the repository style", () => {
 
   test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {
     const jobs = workflow(".github/workflows/release.yml").jobs ?? {}
-    expect(jobs["release"]?.uses).toBe(`${REUSABLE}/reusable-plugin-release.yml@${PINNED}`)
+    expect(jobs["release"]?.uses).toBe(`${REUSABLE}/reusable-plugin-release.yml@${RELEASE_PIN}`)
     expect(jobs["release"]?.with).toEqual({ runner: "boxd-public" })
     expect(jobs["release"]?.permissions).toEqual({ contents: "write" })
   })
 
+  test("the package tests OpenCode 2.5.1 over a 2.4.5 floor", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
+    }
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+  })
+
   test("the package is private, describes itself in house style and takes the contract over HTTPS", () => {
     const pkg = JSON.parse(read("package.json")) as {
+      readonly version?: string
       readonly private?: boolean
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
+    expect(pkg.version).toBe("0.0.5")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
     expect(description.length).toBeLessThanOrEqual(120)
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
-    expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toMatch(
-      /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v\d+\.\d+\.\d+$/u,
+    expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
-    expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toMatch(
-      /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/u,
+    expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#b3af392c48abf670a85706b13230af0db119d63e",
     )
   })
 
