@@ -1,22 +1,24 @@
 # CI
 
 Three workflows run on the organisation's own runners. Every job asks for the `boxd-public` scale set by name; a pull
-request from a fork waits for approval before it runs there. Every reusable workflow is pinned to the `.github` commit
-this repository reviewed.
+request from a fork waits for approval before it runs there. The plugin CI and the repository check follow `master`; the
+reusable release is pinned to the `.github` commit this repository reviewed.
 
 ## `ci.yml`
 
-The plugin's gate is the organisation's reusable plugin workflow, called as the `plugin` job. It runs the `check`,
-`docs`, `actionlint`, `install` and aggregate `ci` jobs of `reusable-plugin-ci.yml`.
+The plugin's gate is the organisation's reusable plugin workflow at `master`, called as the `plugin` job with
+`opencode-version: "2.5.1"`. It runs the `check`, `docs`, `actionlint`, `install` and aggregate `ci` jobs of
+`reusable-plugin-ci.yml`.
 
 | Job | Runs |
 | --- | --- |
-| `plugin` | `reusable-plugin-ci.yml`: lint, typecheck, the bundle and the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-doc check, `mkdocs build --strict`, actionlint, and an OpenCode install smoke test. |
+| `plugin` | `reusable-plugin-ci.yml` at `master`, with `opencode-version: "2.5.1"`: lint, typecheck, the bundle and the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-doc check, `mkdocs build --strict`, actionlint, and an OpenCode install smoke test. |
 | `conformance` | `npm run conformance`: replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.4.5 host, against a loopback fake. |
+| `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.5.1 host, against a loopback fake. |
 | `pack` | `npm run test:pack`: packs the tarball and imports its server entry. |
 | `docs` | installs `docs/requirements.txt`, builds the site with `mkdocs build --strict`, and checks that it carries the OpenMono and Inter faces and asks no font host. |
 | `brand` | `npm run brand:check`: `scripts/brand-guard.mjs --self-test`, then the guard over every tracked runtime path and its code. A planted name, a stale allowlist entry or a product name in a path fails. |
+| `repo-check` | `reusable-repository-check.yml` at `master` with `kind: plugin`: the README's managed header and sections, the `AGENTS.md` baseline and its line budget, `CODEOWNERS`, the docs' font pins, the workflow pins and the house style. |
 | `ci` | the one required check: it passes only when every job it needs passed. |
 
 `conformance`, `host` and `pack` are the three stages the reusable workflow does not run.
@@ -35,7 +37,8 @@ Bun the runner carries when it is 1.4.5 or newer, and install `bun-v1.4.5` from 
 
 ## The other workflows
 
-- `release` runs on a tag `v*` and calls `reusable-plugin-release.yml`. It checks that the tag is on `master` and names
+- `release` runs on a tag `v*` and calls `reusable-plugin-release.yml` at
+  `df619fa03ec7fcd69cf0c415170edc204c6418b9`. It checks that the tag is on `master` and names
   `package.json`'s version, runs `plugin-kit check` against the committed `dist/`, packs the tarball with the
   conformance report and bare-name `SHA256SUMS`, and creates the non-draft GitHub Release. See [release](release.md).
 - `docs` runs on a push to `master` that touches the site, and on a manual run. It installs `docs/requirements.txt`,

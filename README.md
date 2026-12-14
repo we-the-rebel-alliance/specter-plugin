@@ -1,9 +1,40 @@
 # Specter plugin for OpenCode
 
+<!-- header:start -->
+<!-- header:meta {"title":"Specter","tagline_1":"Specter intelligence in OpenCode.","tagline_2":"Companies, founders, talent signals and lists.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/specter-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/specter-plugin/actions/workflows/ci.yml)
-[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/specter-plugin/)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/specter-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/specter-plugin/releases/latest)
-[![licence](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/specter-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/specter-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/specter-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+ ____                  _
+/ ___| _ __   ___  ___| |_ ___ _ __
+\___ \| '_ \ / _ \/ __| __/ _ \ '__|
+ ___) | |_) |  __/ (__| ||  __/ |
+|____/| .__/ \___|\___|\__\___|_|
+      |_|
+
+   Specter intelligence in OpenCode.
+   Companies, founders, talent signals and lists.
+```
+
+<div align="center">
+
+**Specter intelligence in OpenCode. Companies, founders, talent signals and lists.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/specter-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/specter-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Specter is deal data for venture and growth firms: company profiles, company IDs resolved from a domain, and the saved
 company searches a team keeps. This plugin connects an OpenCode agent to it. Specter's own hosted MCP server is
@@ -32,9 +63,9 @@ endorsed by it.
   no write of its own.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
-  `>=2.4.1 <2.5.0`, tested on 2.4.5. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.5.0`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `998140ecede77730e394dbde4dbdbc5fdb253557`; OpenCode's public `@opencode/plugin` 2.4.5 API;
+  `>=2.4.5 <2.6.0`, tested on 2.5.1. Nothing is published to npm.
+- **Consumes:** `plugin-contract` `v0.6.0`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's public `@opencode/plugin` 2.5.1 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -61,7 +92,7 @@ endorsed by it.
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.5
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -91,10 +122,11 @@ npm run check
 ```
 
 `npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, `plugin-kit check`,
-the brand guard and the generated-doc drift check. CI calls the organisation's reusable plugin workflow for lint,
-typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the generated-doc check, the docs site, actionlint
-and an install smoke test, then runs conformance, host, pack, docs and brand as their own jobs; `ci` is the one required
-check. [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
+the brand guard and the generated-doc drift check. CI calls the organisation's reusable plugin workflow at `master` with
+`opencode-version: "2.5.1"` for lint, typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the
+generated-doc check, the docs site, actionlint and an install smoke test, then runs conformance, host, pack, docs and
+brand as their own jobs, and `repo-check` runs the organisation's repository standard; `ci` is the one required check.
+[CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
 
 ## Release
 
@@ -170,7 +202,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

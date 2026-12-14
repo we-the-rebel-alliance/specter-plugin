@@ -25,7 +25,7 @@ The full table of codes is generated from the contract into the
   approve the ask.
 - **`INPUT_INVALID`**: the input does not match the method's schema, or Specter refused a field. Read the tool's schema
   before the call.
-- **`HOST_UNTESTED`**: OpenCode is outside `>=2.4.1 <2.5.0`. Install the tested release, or set `allowUntestedHost`
+- **`HOST_UNTESTED`**: OpenCode is outside `>=2.4.5 <2.6.0`. Install the tested release, or set `allowUntestedHost`
   only when you accept an untested host.
 - **`OPTIONS_INVALID`**: an option is unknown or has the wrong type. The error names it; a typo cannot leave the plugin
   more open than you meant.

@@ -3,7 +3,7 @@
 Releases are tags, not npm packages. A consumer pins the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.4
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.5
 ```
 
 The tag installs the committed `dist/index.js`, so an install runs no build step.
@@ -13,7 +13,7 @@ The tag installs the committed `dist/index.js`, so an install runs no build step
 `npx plugin-kit release <version>` on a clean, level `master` does the mechanical part: it runs the checks, writes the
 `CHANGELOG.md` section, sets the version in `package.json` and `package-lock.json`, and makes one commit and one tag.
 The owner pushes them after `master`'s CI passed. The release workflow calls the organisation's reusable plugin
-release, which:
+release at `df619fa03ec7fcd69cf0c415170edc204c6418b9`, which:
 
 1. checks that the tag is on `master` and names the package's version;
 2. runs `plugin-kit check` against the committed `dist/`, without rebuilding or changing it;
