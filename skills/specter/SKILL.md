@@ -18,6 +18,7 @@ namespace:
 | Tool | What it does | Cost |
 | --- | --- | --- |
 | `specter_status` | The plugin's state, its host range and each account alias. | Free |
+| `specter_accounts_list` | Every configured account alias with its server and active state. | Free |
 | `specter_probe` | The team key's owner (its fingerprint), and nothing it reads. | Free |
 | `specter_events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | 1 credit per company |
 | `specter_search_companies` | Resolve 1 to 50 domains to Specter company IDs. | Free |

@@ -9,7 +9,7 @@ Unofficial plugin. Not affiliated with Specter.
 | Entry | `src/index.ts` | `Plugin.define` and one `register` call; `assertHost` first. |
 | Manifest | `src/manifest.ts` | Reads and validates `capabilities` from the installed `package.json`; the register, access and accounts use the one value. |
 | Accounts | `src/accounts.ts` | One Specter MCP server per alias through the contract's `accounts` module, and the separate `specter-team` key integration. |
-| Handlers | `src/handlers/` | One handler per method: `status`, `probe`, `events_list`, `search_companies`, `get_company`, `list_saved_searches`, `saved_search_results`. |
+| Handlers | `src/handlers/` | One handler per method: `status`, `accounts_list`, `probe`, `events_list`, `search_companies`, `get_company`, `list_saved_searches`, `saved_search_results`. |
 | Provider | `src/provider/` | The REST client (`request.ts`), Specter's records and previews (`companies.ts`), the saved-search cursor and gap (`saved.ts`), the client (`specter.ts`), and the one place its addresses and headers are named (`endpoints.ts`). |
 | Skills | `src/skills.ts` | Reads `skills/<id>/SKILL.md`, parses its frontmatter as YAML (block scalars included) and validates the name, description and body; setup calls `registerSkills(ctx)` once, which registers every skill through `ctx.skill.transform` and returns the disposer. |
 
@@ -27,7 +27,8 @@ no preview and commit method for an action to name.
 ## Accounts and sign-ins
 
 The account mechanism is `mcp`: `registerAccounts` registers one Specter MCP server per alias (`specter`,
-`specter-<alias>`), each with its own OAuth. The team key is not an account: `registerSpecterAccounts` declares the
+`specter-<alias>`), each with its own OAuth, while refusing the reserved `team` alias so no server can collide with
+`specter-team`. Per-alias `revoke` cleanup and disconnect watching keep aliases isolated. The team key is not an account: `registerSpecterAccounts` declares the
 `specter-team` integration with one `key` method, and reads the key at call time through
 `ctx.integration.connection.active` and `.resolve`. A missing key is `NEEDS_SIGN_IN`, whose next step names `/connect`.
 

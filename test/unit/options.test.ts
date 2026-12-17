@@ -13,8 +13,9 @@ describe("the plugin's options", () => {
     expect(() => readOptions({ requestTimeoutMs: 1.5 })).toThrow(/OPTIONS_INVALID/)
   })
 
-  test("an unknown option stops the plugin rather than being ignored", () => {
+  test("an unknown option or reserved alias stops the plugin rather than being ignored", () => {
     expect(() => readOptions({ acess: "all" })).toThrow(/OPTIONS_INVALID: the option "acess" does not exist/)
     expect(() => readOptions({ allowUntestedHost: "yes" })).toThrow(/allowUntestedHost must be true or false/)
+    expect(() => readOptions({ accounts: { team: {} } })).toThrow(/OPTIONS_INVALID: account alias "team" is reserved/)
   })
 })

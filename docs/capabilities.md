@@ -11,6 +11,7 @@ table is generated from the manifest: edit the manifest, never the section.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | none |
 | `events_list` | read | optional | `searches.companies.results` |
 | `search_companies` | read | none | `companies.resolve` |
@@ -37,11 +38,13 @@ None.
 ## Methods
 
 Every method is reachable as an agent tool, in Code Mode (`tools.specter.<method>`) and over RPC
-(`POST /api/rpc/specter/<method>`), through one `register` call. `status`, `probe` and `events_list` are contract methods;
-the rest are the plugin's own.
+(`POST /api/rpc/specter/<method>`), through one `register` call. `status`, `accounts_list`, `probe` and `events_list`
+are read methods; the rest are the plugin's own reads and `mcp:*`.
 
 - `status` reads OpenCode's own state: the host range, each alias's MCP server state, and the agents whose rules no longer
   give the generated rules their effect. No upstream call.
+- `accounts_list` returns every configured account alias in the options' order with its MCP server, non-secret connection
+  details and `active` state without mutating active credentials. No upstream call.
 - `probe` reads the free credit balance to confirm the team key, and answers the key's fingerprint
   (`specter:key:<hex>`), never a person or an organisation Specter does not report.
 - `events_list` is the `specter.saved` feed. It spends credits.

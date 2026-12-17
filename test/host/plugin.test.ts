@@ -127,6 +127,7 @@ describe("the plugin in a host", () => {
       const tools = await host.probe().tool.list()
       const own = tools.map((tool) => tool.id).filter((id) => id.startsWith("specter_")).sort()
       expect(own).toEqual([
+        "specter_accounts_list",
         "specter_events_list",
         "specter_get_company",
         "specter_list_saved_searches",
@@ -135,6 +136,14 @@ describe("the plugin in a host", () => {
         "specter_search_companies",
         "specter_status",
       ])
+      const listed = await rpc(host, "accounts_list", {})
+      expect(listed.ok).toBe(true)
+      if (listed.ok) {
+        expect(listed.output).toMatchObject({
+          accounts: [{ account: "default", server: "specter", active: false }],
+          trust: "untrusted",
+        })
+      }
     } finally {
       await host.close()
     }
@@ -359,12 +368,18 @@ describe("the plugin in a host", () => {
     }
   }, 300_000)
 
-  test("refuses an unknown option and a host outside the range", async () => {
+  test("refuses an unknown option, a reserved alias and a host outside the range", async () => {
     const typo = await startHost({ options: { acess: "all" } })
     try {
       expect(await pluginState(typo)).toMatchObject({ status: "failed", error: expect.stringContaining("OPTIONS_INVALID") })
     } finally {
       await typo.close()
+    }
+    const reserved = await startHost({ options: { accounts: { team: {} } } })
+    try {
+      expect(await pluginState(reserved)).toMatchObject({ status: "failed", error: expect.stringContaining("OPTIONS_INVALID") })
+    } finally {
+      await reserved.close()
     }
     const old = await startHost({ version: "2.5.0" })
     try {
