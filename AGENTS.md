@@ -62,10 +62,9 @@ There are no shared kit scripts: `plugin-kit` owns conformance, generated docs, 
 
 1. **The manifest is the source of truth.** Add or change a method, source or action in `package.json` `capabilities`
    first, then its handler, then its tests. Never register a tool by hand: `contract.register` does it.
-2. **Every method takes the account** when it signs in to the provider. Never assume `default`; resolve with the
-   contract's `accounts` module. The four own REST tools, `status` and `accounts_list` are `accounts: none`; the REST
-   tools use the team key, and `events_list` and `probe` are `accounts: optional`. Alias `team` is reserved for
-   `specter-team`. The key is never a person's account.
+2. **Every method takes the account** when it signs in to the provider; never assume `default`. The four REST tools,
+   `status` and `accounts_list` are `accounts: none`; `events_list` and `probe` are `accounts: optional`. Alias `team` is
+   reserved for `specter-team`, and the team key is never a person's account.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`; in doubt, choose the
    stricter class. `mcp:*` stays `write` until a live capture records Specter's MCP catalogue.
 4. **Writes plan, then commit.** The plugin has no writes; do not add a `read` method that writes.
