@@ -53,6 +53,9 @@ export function createStatusHandler(deps: HandlerDeps) {
             plan.value.accounts,
             Object.fromEntries(
               plan.value.accounts.map((profile) => {
+                if (profile.alias === "team") {
+                  return [profile.alias, { state: "error" as const, reason: 'Account alias "team" is reserved for the Specter team API key integration.' }]
+                }
                 const name = accountName(deps.manifest.plugin.name, profile.alias)
                 return [profile.alias, serverProblem === undefined ? signalOf(name, servers.find((server) => server.name === name)) : { state: "error" as const, reason: serverProblem }]
               }),
@@ -60,6 +63,9 @@ export function createStatusHandler(deps: HandlerDeps) {
           )
         : []
       if (!plan.ok) problems.push(...plan.problems.map((problem) => line(`OPTIONS_INVALID: ${problem}`)))
+      else if (plan.value.accounts.some((profile) => profile.alias === "team")) {
+        problems.push(line('OPTIONS_INVALID: account alias "team" is reserved because "specter-team" is the Specter team API key integration.'))
+      }
       telemetry.record(accounts, {
         traceparent: call.traceparent,
         ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),

@@ -61,7 +61,24 @@ const deps = (provider: SpecterProvider = fakeProvider(), servers: () => Promise
 describe("the handler table", () => {
   test("declares exactly the manifest's methods", () => {
     const handlers = createHandlers(deps())
-    expect(Object.keys(handlers).sort()).toEqual(["events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
+    expect(Object.keys(handlers).sort()).toEqual(["accounts_list", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
+  })
+
+  test("accounts_list returns every non-reserved alias in options order and validates empty object input", async () => {
+    const handlers = createHandlers(
+      deps(fakeProvider(), async () => [
+        { name: "specter-work", state: "connected" },
+        { name: "specter-personal", state: "needs_auth" },
+      ]),
+    )
+    expect(await handlers["accounts_list"]!.run({}, call())).toEqual({
+      accounts: [
+        { account: "work", server: "specter-work", active: true },
+        { account: "personal", server: "specter-personal", active: false },
+      ],
+      trust: "untrusted",
+    })
+    await expect(handlers["accounts_list"]!.run({ extra: true }, call())).rejects.toMatchObject({ refusal: { code: "INPUT_INVALID" } })
   })
 
   test("status names every alias, the host range and the unguarded agents", async () => {

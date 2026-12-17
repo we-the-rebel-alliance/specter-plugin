@@ -51,7 +51,7 @@ endorsed by it.
 - List the saved company searches shared with the API, as `{ id, label }`, to choose the one a feed reads.
 - Follow the companies Specter adds to one saved search as a cursor-based feed, for a collector or an automation.
 - Pass Specter's own MCP tools through, one server and one OAuth sign-in per person.
-- Report each alias's state and the one next step with `status`, and the team key's owner with `probe`.
+- Report each alias's state and the one next step with `status`, list configured aliases with `accounts_list`, and read the team key's owner with `probe`.
 
 ## Contract
 
@@ -64,8 +64,8 @@ endorsed by it.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
   `>=2.4.5 <2.6.0`, tested on 2.5.1. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.6.0`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's public `@opencode/plugin` 2.5.1 API;
+- **Consumes:** `plugin-contract` `v0.8.0`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's public `@opencode/plugin` 2.5.1 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -155,6 +155,7 @@ The tables below are generated from the manifest in `package.json`.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | none |
 | `events_list` | read | optional | `searches.companies.results` |
 | `search_companies` | read | none | `companies.resolve` |

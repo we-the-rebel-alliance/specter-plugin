@@ -1,5 +1,6 @@
 // What every handler gets from setup. Structural types only: a handler never imports a host package or a registration.
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { AccountListEntry } from "../accounts.js"
 import type { SpecterProvider } from "../provider/specter.js"
 
 /** One MCP server as OpenCode reports it, cut to what status needs. */
@@ -24,4 +25,6 @@ export interface HandlerDeps {
   readonly servers: () => Promise<readonly ServerView[]>
   /** Registration problems, each one sentence; status shows them. */
   readonly problems: () => readonly string[]
+  /** Optional non-secret connection details reader for `accounts_list`. */
+  readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
 }

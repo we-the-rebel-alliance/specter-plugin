@@ -3,7 +3,7 @@
 // integration; the handlers are wired through the contract's doors; the skills are registered from the package.
 import { Plugin } from "@opencode/plugin"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { registerSpecterAccounts } from "./accounts.js"
+import { accountDetailsFor, registerSpecterAccounts } from "./accounts.js"
 import { createHandlers, type ServerView } from "./handlers/index.js"
 import { manifest, version } from "./manifest.js"
 import { readOptions } from "./options.js"
@@ -51,13 +51,16 @@ export default Plugin.define({
         provider,
         servers: () => serversOf(ctx),
         problems: () => problems,
+        accountDetails: (alias) => accountDetailsFor(ctx, alias),
       })
       const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
       return async () => {
         await registration.dispose()
+        await accounts.dispose().catch(() => undefined)
         await skillRegistration.dispose()
       }
     } catch (error) {
+      await accounts.dispose().catch(() => undefined)
       await skillRegistration.dispose().catch(() => undefined)
       throw error
     }

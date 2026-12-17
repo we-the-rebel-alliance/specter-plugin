@@ -2,15 +2,20 @@
 
 ## 0.0.5 (2026-12-14)
 
-Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.6.0, and applies the repository standard in Decision 0058. No
-method, source or action changes: the reads, the pass-through MCP tools and the two skills are the same.
+Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.8.0, applies the repository standard in Decision 0058, and
+reconciles the multi-account surface.
 
+- **Multi-account reconciliation:** adds `accounts_list` (`accounts: "none"`) returning every configured alias with its
+  server, non-secret connection details and `active` state without mutating active credentials; explicitly declares
+  `"accounts": "none"` on `mcp:*`; rejects the reserved `"team"` alias so no MCP server collides with `specter-team`;
+  and wires per-alias `revoke` cleanup and disconnect watching (`integration.updated`, `mcp.status.changed`,
+  `credential.updated`, `credential.switched`) in `src/accounts.ts`.
 - **OpenCode 2.5.1:** `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` move from 2.4.5 to 2.5.1, and
   `capabilities.plugin.host.tested` names `2.5.1`. The host range becomes `>=2.4.5 <2.6.0`, so a 2.4.5 install still
   starts and a 2.6.0 host is `HOST_UNTESTED`. The host suite boots the real 2.5.1 host, the conformance fixture and the
   status assertions follow, and CI installs the pushed commit on 2.5.1.
-- **plugin-contract v0.6.0:** the pin moves from `v0.5.0` to `v0.6.0`, commit
-  `b3af392c48abf670a85706b13230af0db119d63e`, over `git+https://`. `register` receives `{ telemetry: { version } }`,
+- **plugin-contract v0.8.0:** the pin moves from `v0.5.0` to `v0.8.0`, commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff`, over `git+https://`. `register` receives `{ telemetry: { version } }`,
   and `dist/index.js` and `NOTICE` are rebuilt from the new release.
 - **Traced account events:** `status` passes the call's `traceparent` and `tracestate` to
   `createAccountTelemetry().record`, so an `account.*@1` record continues the host's trace instead of starting a root

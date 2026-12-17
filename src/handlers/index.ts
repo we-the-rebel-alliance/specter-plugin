@@ -2,6 +2,7 @@
 // every handler through the agent tool, Code Mode and RPC, resolves the account, applies the access rules and checks
 // every input and answer, so no handler writes door code.
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
+import { createAccountsListHandler } from "./accounts.js"
 import { createEventsHandler } from "./events_list.js"
 import { createGetCompanyHandler } from "./get_company.js"
 import { createListSavedSearchesHandler } from "./list_saved_searches.js"
@@ -14,6 +15,7 @@ import type { HandlerDeps } from "./types.js"
 export function createHandlers(deps: HandlerDeps): HandlerTable {
   return {
     status: createStatusHandler(deps),
+    accounts_list: createAccountsListHandler(deps),
     probe: createProbeHandler(deps),
     events_list: createEventsHandler(deps),
     search_companies: createSearchCompaniesHandler(deps),
