@@ -17,7 +17,7 @@ npm run check
 | `bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild, one self-contained ESM file. |
 | `unit` | Vitest over `test/unit/`: the handlers, the provider, the request layer, the errors, the options, the skills, the accounts, the repository style, and the guards that hold the source free of dead surface and the error page honest. |
 | `conformance` | Vitest replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | The built bundle in an embedded OpenCode 2.5.1 host, against a loopback fake. |
+| `host` | The built bundle in an embedded OpenCode 2.6.4 host, against a loopback fake. |
 | `pack` | The tarball `npm pack` builds, installed with scripts disabled, and its server entry imported. |
 | `kit` | `plugin-kit check`: conformance T0 and T1 on every tested host, generated-doc drift, the forbidden scan, the doc file set and no bundled kit. |
 | `brand` | `scripts/brand-guard.mjs --self-test` first, then the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. `npm run brand:check` runs this stage alone in CI. |
@@ -41,8 +41,8 @@ redacted file; `npx plugin-kit record --check` must pass. Never commit a real co
 ## The contract pin
 
 `package.json` pins the contract to
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0`, and `package-lock.json` resolves it over
-`git+https` at commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`, so a fresh `npm ci` needs no SSH key. Move the pin to
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0`, and `package-lock.json` resolves it over
+`git+https` at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`, so a fresh `npm ci` needs no SSH key. Move the pin to
 the contract's next release tag; never follow a branch, and never copy a contract module into this repository.
 
 ## Contributing

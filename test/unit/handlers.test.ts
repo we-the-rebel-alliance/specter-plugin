@@ -52,7 +52,7 @@ const deps = (provider: SpecterProvider = fakeProvider(), servers: () => Promise
   manifest,
   version,
   options: { accounts: { work: {}, personal: {} } },
-  hostVersion: "2.5.1",
+  hostVersion: "2.6.4",
   provider,
   servers,
   problems: () => [] as readonly string[],
@@ -92,7 +92,7 @@ describe("the handler table", () => {
     expect(answer).toMatchObject({
       name: "specter",
       version,
-      host: { version: "2.5.1", range: ">=2.4.5 <2.6.0", tested: ["2.5.1"] },
+      host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
       state: "needs_sign_in",
       accounts: [
         { alias: "work", state: "needs_sign_in" },

@@ -284,7 +284,7 @@ describe("the repository style", () => {
   test("CI calls the org's reusable plugin workflow and repository check, and ci needs every job", () => {
     const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
     expect(jobs["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@master`)
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
     for (const [job, command] of SUITES) {
       expect(jobs[job]?.["runs-on"], `${job} does not run on boxd-public`).toBe("boxd-public")
       expect(
@@ -407,11 +407,11 @@ describe("the repository style", () => {
     expect(jobs["release"]?.permissions).toEqual({ contents: "write" })
   })
 
-  test("the package tests OpenCode 2.5.1 over a 2.4.5 floor", () => {
+  test("the package tests OpenCode 2.6.4 over a 2.4.5 floor", () => {
     const pkg = JSON.parse(read("package.json")) as {
       readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
     }
-    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
   })
 
   test("the package is private, describes itself in house style and takes the contract over HTTPS", () => {
@@ -421,7 +421,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.5")
+    expect(pkg.version).toBe("0.0.6")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
@@ -429,13 +429,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#97fdf34a7deb0aebacf364b94174312a9ed41eff",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#d4a0d0db5b48e06d883555ab9fb39ba94e6c692a",
     )
   })
 

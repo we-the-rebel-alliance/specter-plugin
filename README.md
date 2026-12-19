@@ -63,9 +63,9 @@ endorsed by it.
   no write of its own.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
-  `>=2.4.5 <2.6.0`, tested on 2.5.1. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.8.0`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's public `@opencode/plugin` 2.5.1 API;
+  `>=2.5.1 <2.7.0`, tested on 2.6.4. Nothing is published to npm.
+- **Consumes:** `plugin-contract` `v0.9.0`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`; OpenCode's public `@opencode/plugin` 2.6.4 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -92,7 +92,7 @@ endorsed by it.
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.6
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -123,7 +123,7 @@ npm run check
 
 `npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, `plugin-kit check`,
 the brand guard and the generated-doc drift check. CI calls the organisation's reusable plugin workflow at `master` with
-`opencode-version: "2.5.1"` for lint, typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the
+`opencode-version: "2.6.4"` for lint, typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the
 generated-doc check, the docs site, actionlint and an install smoke test, then runs conformance, host, pack, docs and
 brand as their own jobs, and `repo-check` runs the organisation's repository standard; `ci` is the one required check.
 [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.

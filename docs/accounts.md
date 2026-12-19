@@ -29,7 +29,7 @@ Add one entry to `options.accounts` per alias. Each alias becomes a server named
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.5",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.6",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

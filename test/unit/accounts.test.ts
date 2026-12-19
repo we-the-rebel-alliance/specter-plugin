@@ -217,7 +217,7 @@ describe("accounts wiring", () => {
         manifest,
         version,
         options: rawOptions,
-        hostVersion: "2.5.1",
+        hostVersion: "2.6.4",
         provider: {} as SpecterProvider,
         servers: async () => [],
         problems: () => wiring.problems,
