@@ -51,7 +51,7 @@ upstream call, and the saved-search cursor lives in the consumer's state, bound 
 
 ## OpenCode APIs
 
-Only public `@opencode/plugin` 2.5.1 APIs: `Plugin.define`, `ctx.app.version`, `ctx.options`, `ctx.agent`,
+Only public `@opencode/plugin` 2.6.4 APIs: `Plugin.define`, `ctx.app.version`, `ctx.options`, `ctx.agent`,
 `ctx.integration`, `ctx.mcp`, `ctx.permission`, `ctx.rpc`, `ctx.skill` and `ctx.tool` through the contract's modules.
 No private host module and no internal import.
 

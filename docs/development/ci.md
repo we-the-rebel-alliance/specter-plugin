@@ -7,14 +7,14 @@ reusable release is pinned to the `.github` commit this repository reviewed.
 ## `ci.yml`
 
 The plugin's gate is the organisation's reusable plugin workflow at `master`, called as the `plugin` job with
-`opencode-version: "2.5.1"`. It runs the `check`, `docs`, `actionlint`, `install` and aggregate `ci` jobs of
+`opencode-version: "2.6.4"`. It runs the `check`, `docs`, `actionlint`, `install` and aggregate `ci` jobs of
 `reusable-plugin-ci.yml`.
 
 | Job | Runs |
 | --- | --- |
-| `plugin` | `reusable-plugin-ci.yml` at `master`, with `opencode-version: "2.5.1"`: lint, typecheck, the bundle and the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-doc check, `mkdocs build --strict`, actionlint, and an OpenCode install smoke test. |
+| `plugin` | `reusable-plugin-ci.yml` at `master`, with `opencode-version: "2.6.4"`: lint, typecheck, the bundle and the committed-dist freshness check, the unit tests, `plugin-kit check`, the generated-doc check, `mkdocs build --strict`, actionlint, and an OpenCode install smoke test. |
 | `conformance` | `npm run conformance`: replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.5.1 host, against a loopback fake. |
+| `host` | `npm run test:host`: the built plugin in an embedded OpenCode 2.6.4 host, against a loopback fake. |
 | `pack` | `npm run test:pack`: packs the tarball and imports its server entry. |
 | `docs` | installs `docs/requirements.txt`, builds the site with `mkdocs build --strict`, and checks that it carries the OpenMono and Inter faces and asks no font host. |
 | `brand` | `npm run brand:check`: `scripts/brand-guard.mjs --self-test`, then the guard over every tracked runtime path and its code. A planted name, a stale allowlist entry or a product name in a path fails. |

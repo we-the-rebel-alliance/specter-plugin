@@ -31,7 +31,7 @@ Node.js 24 or later; Bun 1.4 for the host and pack suites.
 |---|---|
 | `npm run check` | every stage: lint, typecheck, build, unit, conformance fixtures, host, pack, `plugin-kit check`, brand guard, generated-doc check |
 | `npm run bundle` | one self-contained `dist/index.js`, and the `NOTICE` check; the committed `dist/` must match |
-| `npm run test:host` | the built bundle in the real embedded OpenCode 2.5.1 host |
+| `npm run test:host` | the built bundle in the real embedded OpenCode 2.6.4 host |
 | `npm run test:pack` | packs the tarball and imports its server entry |
 | `npm run brand:check` | the brand guard, self-test first: no product name in a runtime path or its code |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
@@ -75,7 +75,7 @@ There are no shared kit scripts: `plugin-kit` owns conformance, generated docs, 
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. The team key is read at call time and never stored.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. One provider
    endpoint, named once in `src/provider/endpoints.ts`.
-9. **Public OpenCode API only** (`@opencode/plugin` 2.5.1); the kit's forbidden list is final. No pinned methods, no
+9. **Public OpenCode API only** (`@opencode/plugin` 2.6.4); the kit's forbidden list is final. No pinned methods, no
    per-request hooks.
 
 ## Contract wiring

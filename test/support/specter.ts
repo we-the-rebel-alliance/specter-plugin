@@ -43,7 +43,7 @@ export function inventedHandlers(over: Partial<HandlerDeps> = {}): HandlerTable 
     manifest,
     version,
     options: { accounts: ACCOUNTS },
-    hostVersion: "2.5.1",
+    hostVersion: "2.6.4",
     provider: inventedProvider(),
     servers: async () => [
       { name: "specter-work", state: "needs_auth" },

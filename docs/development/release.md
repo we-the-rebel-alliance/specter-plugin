@@ -3,7 +3,7 @@
 Releases are tags, not npm packages. A consumer pins the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.6
 ```
 
 The tag installs the committed `dist/index.js`, so an install runs no build step.

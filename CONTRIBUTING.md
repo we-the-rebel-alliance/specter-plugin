@@ -27,7 +27,7 @@ One command, `scripts/check.mjs`, runs every stage in order and stops at the fir
 | `bundle` | esbuild bundles `dist/index.js`, checks `NOTICE`, and CI proves the committed `dist/` is current. |
 | `unit` | Vitest over `test/unit/`. |
 | `conformance` | Replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | The built plugin in an embedded OpenCode 2.5.1 host, against a loopback fake. |
+| `host` | The built plugin in an embedded OpenCode 2.6.4 host, against a loopback fake. |
 | `pack` | Packs the tarball, installs it with scripts disabled and imports the server entry. |
 | `kit` | `plugin-kit check`: conformance (T0 and T1), generated docs, forbidden patterns, the doc file set and the bundled-kit check. |
 | `brand` | `node scripts/brand-guard.mjs --self-test` and the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. |
@@ -65,7 +65,7 @@ Versions follow semantic versioning, and only the latest release is supported. R
 `dist/`, `SHA256SUMS` and the conformance report. Never push a tag yourself.
 
 CI runs on the organisation's `boxd-public` runners. The `plugin` job calls the organisation's reusable plugin
-workflow at `master` with `opencode-version: "2.5.1"`: lint, typecheck, the committed bundle, the unit tests,
+workflow at `master` with `opencode-version: "2.6.4"`: lint, typecheck, the committed bundle, the unit tests,
 `plugin-kit check`, the generated-doc check, the docs site, actionlint and an install smoke test. `conformance`, `host`,
 `pack`, `docs` and `brand` run as their own jobs, `repo-check` runs the organisation's repository standard, and `ci` is
 the one required check, passing only when `plugin`, those five and `repo-check` did.

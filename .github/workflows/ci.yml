@@ -1,7 +1,7 @@
 name: ci
 
 # The plugin's CI is the organisation's reusable plugin workflow at `master`: lint, typecheck, the committed bundle,
-# the unit tests, plugin-kit check, the generated-docs check, the docs site, actionlint and an OpenCode 2.5.1 install
+# the unit tests, plugin-kit check, the generated-docs check, the docs site, actionlint and an OpenCode 2.6.4 install
 # smoke test. `conformance`, `host` and `pack` are the three steps of the old `check` script the reusable workflow does
 # not run. `docs` builds the site again and checks the faces it ships, `brand` runs the forbidden scan, and `repo-check`
 # runs the organisation's repository standard. `ci` is the required check: it passes only when every job it needs passed.
@@ -38,7 +38,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   conformance:
     name: conformance
