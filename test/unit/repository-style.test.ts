@@ -429,13 +429,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#d4a0d0db5b48e06d883555ab9fb39ba94e6c692a",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#2b82d278d07186852382fba26b51f974f3529466",
     )
   })
 

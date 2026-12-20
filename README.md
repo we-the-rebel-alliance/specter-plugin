@@ -64,12 +64,19 @@ endorsed by it.
 - **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
   the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
   `>=2.5.1 <2.7.0`, tested on 2.6.4. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.9.0`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`; OpenCode's public `@opencode/plugin` 2.6.4 API;
+- **Consumes:** `plugin-contract` `v0.10.0`, pinned in `package.json` and resolved in `package-lock.json` over
+  `git+https` at commit `2b82d278d07186852382fba26b51f974f3529466`; OpenCode's public `@opencode/plugin` 2.6.4 API;
   Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
   `deploy` does not run it.
+
+### Connection display
+
+Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
+Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.10.0/docs/reference/presentation.md).
+The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 

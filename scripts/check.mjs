@@ -16,6 +16,7 @@ const stages = {
   lint: () => run("biome", ["check", "."]),
   typecheck: () => run("tsc", ["--noEmit", "-p", "tsconfig.json"]),
   bundle: () => run("node", ["scripts/build.mjs"]),
+  presentation: () => run("node", ["scripts/check-presentation.mjs"]),
   unit: () => run("vitest", ["run", "test/unit"]),
   conformance: () => run("vitest", ["run", "test/conformance"]),
   host: () => run("bun", ["test", "./test/host"]),
