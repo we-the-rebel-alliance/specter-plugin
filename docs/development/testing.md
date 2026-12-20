@@ -41,8 +41,8 @@ redacted file; `npx plugin-kit record --check` must pass. Never commit a real co
 ## The contract pin
 
 `package.json` pins the contract to
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0`, and `package-lock.json` resolves it over
-`git+https` at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`, so a fresh `npm ci` needs no SSH key. Move the pin to
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0`, and `package-lock.json` resolves it over
+`git+https` at commit `2b82d278d07186852382fba26b51f974f3529466`, so a fresh `npm ci` needs no SSH key. Move the pin to
 the contract's next release tag; never follow a branch, and never copy a contract module into this repository.
 
 ## Contributing
