@@ -421,7 +421,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.6")
+    expect(pkg.version).toBe("0.0.7")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
