@@ -1,9 +1,9 @@
 # Release
 
-Releases are tags, not npm packages. `v0.0.0-beta.1` is a beta release for OpenCode 2.6.7:
+Releases are tags, not npm packages. `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.2
 ```
 
 The tag installs the committed `dist/index.js`, so an install runs no build step.

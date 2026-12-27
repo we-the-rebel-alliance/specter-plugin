@@ -111,7 +111,7 @@ describe("the handler table", () => {
         { alias: "personal", state: "ready" },
       ],
       unguardedAgents: ["explore"],
-      nextStep: "Sign in to the account that needs it, then read status again.",
+      nextStep: "Open /mcps, choose specter-work and sign in, or run: opencode mcp auth specter-work",
     })
   })
 
