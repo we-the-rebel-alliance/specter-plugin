@@ -286,10 +286,18 @@ describe("accounts wiring", () => {
     }
   })
 
-  test("options.oauth accepts clientId and redirectUri, omits client_id for DCR, and refuses client_secret and fixed ports", async () => {
+  test("options.oauth forwards client_id and redirect_uri when both are passed, redirect_uri alone otherwise, and refuses client_secret and fixed ports", async () => {
     expect(
       resolveOAuthConfig({
         oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" },
+      }),
+    ).toEqual({
+      client_id: "https://app.example.test/oauth/client.json",
+      redirect_uri: "https://app.example.test/connected",
+    })
+    expect(
+      resolveOAuthConfig({
+        oauth: { redirectUri: "https://app.example.test/connected" },
       }),
     ).toEqual({ redirect_uri: "https://app.example.test/connected" })
     expect(resolveOAuthConfig({})).toEqual({})
@@ -301,8 +309,10 @@ describe("accounts wiring", () => {
     })
     try {
       const workConfig = servers.get("specter-work") as { oauth?: Record<string, unknown> }
-      expect(workConfig.oauth).toEqual({ redirect_uri: "https://app.example.test/connected" })
-      expect("client_id" in (workConfig.oauth ?? {})).toBe(false)
+      expect(workConfig.oauth).toEqual({
+        client_id: "https://app.example.test/oauth/client.json",
+        redirect_uri: "https://app.example.test/connected",
+      })
     } finally {
       await wiring.dispose()
     }

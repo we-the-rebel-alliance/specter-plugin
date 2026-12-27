@@ -68,12 +68,12 @@ unofficial: not affiliated with Specter, and not endorsed by it.
 - **Not for:** Specter's own service, data or MCP catalogue: Specter owns and holds them. Not for the plugin plumbing:
   `plugin-contract` holds the manifest, register and accounts. Not for the agent host: OpenCode runs it. The plugin adds
   no write of its own.
-- **Publishes:** a GitHub Release for each tag, such as `v0.0.0-beta.3`: the package tarball with the committed `dist/index.js`, the
+- **Publishes:** a GitHub Release for each tag, such as `v0.0.0-beta.4`: the package tarball with the committed `dist/index.js`, the
   skills and the assets, plus the conformance report and `SHA256SUMS`. The manifest is at plugin-contract wire version
   2, targeting OpenCode 2.6.7 with `tested` empty pending stock binary proof; other releases start and report untested
   status. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.0.0-beta.4`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4`
-  and resolved in `package-lock.json` over `git+https` at commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`; the
+- **Consumes:** `plugin-contract` `v0.0.0-beta.5`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.5`
+  and resolved in `package-lock.json` over `git+https` at commit `3081bcae078bbaa07cdee097e6dc96427004bce5`; the
   OpenCode public plugin API, targeting the beta release 2.6.7; Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
@@ -83,7 +83,7 @@ unofficial: not affiliated with Specter, and not endorsed by it.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/df67af905f984eb7d88ec2eae63bedfa25e61bc2/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/3081bcae078bbaa07cdee097e6dc96427004bce5/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
@@ -123,7 +123,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.4
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
