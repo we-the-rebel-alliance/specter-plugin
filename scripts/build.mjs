@@ -46,7 +46,7 @@ function noticeOf(metafile) {
   for (const input of inputs) {
     if (!input.startsWith("node_modules/")) continue
     const text = readFileSync(join(root, input), "utf8")
-    for (const match of text.matchAll(/\/\/\s*node_modules\/((?:@[^/\s]+\/)?[^/\s]+)\//g)) packages.add(match[1])
+    for (const match of text.matchAll(/\/\/\s*(?:\S*\/)?node_modules\/((?:@[^/\s]+\/)?[^/\s]+)\//g)) packages.add(match[1])
   }
   const sections = [...packages].sort().map((name) => {
     const dir = join(root, "node_modules", name)

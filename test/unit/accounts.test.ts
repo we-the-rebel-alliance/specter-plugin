@@ -217,7 +217,7 @@ describe("accounts wiring", () => {
         manifest,
         version,
         options: rawOptions,
-        hostVersion: "2.6.4",
+        hostVersion: "2.6.7",
         provider: {} as SpecterProvider,
         servers: async () => [],
         problems: () => wiring.problems,
@@ -245,6 +245,15 @@ describe("accounts wiring", () => {
       pushEvent?.({ type: "mcp.status.changed", data: { server: "specter-personal" } })
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(revoked).toEqual(["work", "personal"])
+
+      // Re-establish the work alias state after the manual revoke, then replace its credential: a different account
+      // under the same alias is revoked again.
+      pushEvent?.({ type: "mcp.status.changed", data: { server: "specter-work" } })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      credentials.set("specter-work", { id: "cred_work_replaced", label: "Work Specter" })
+      pushEvent?.({ type: "credential.switched", data: {} })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(revoked).toEqual(["work", "personal", "work"])
 
       const after = (await handlers["accounts_list"]!.run({}, {} as never)) as { accounts: readonly AccountListEntry[] }
       expect(after.accounts.map((entry) => [entry.account, entry.active])).toEqual([

@@ -9,7 +9,7 @@
 // 403, 404 or 422; stop on 402; on 429 wait for X-RateLimit-Reset (seconds); on 5xx back off from about a second. A 503
 // that names a wait in Retry-After gets that wait.
 import { stripTraceHeaders } from "@we-the-rebel-alliance/plugin-contract/telemetry"
-import { ProviderError } from "./errors.js"
+import { PAID_UNCERTAIN_NEXT, ProviderError } from "./errors.js"
 import { API_KEY_HEADER, REST_BASE } from "./endpoints.js"
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
@@ -173,8 +173,24 @@ export async function request(input: RestInput, deps: RequestDeps): Promise<ApiO
       await sleep(wait, deps.signal)
       continue
     }
-    return finish(response, await readBody(response, deps.key), attempt, input)
+    let body: Body
+    try {
+      body = await readBody(response, deps.key, input.retry === "never")
+    } catch (error) {
+      if (error instanceof ProviderError) throw error
+      throw bodyFailure(input.retry === "never")
+    }
+    return finish(response, body, attempt, input)
   }
+}
+
+/** A post-dispatch body read failure: paid calls report uncertainty, free calls keep ordinary retry guidance. */
+function bodyFailure(paid: boolean): ProviderError {
+  return new ProviderError({
+    code: "UNAVAILABLE",
+    what: "Specter's response body could not be read after the request was sent",
+    next: paid ? PAID_UNCERTAIN_NEXT : "Wait a minute, then try again.",
+  })
 }
 
 /** The two transport failures a retry repeats: a timeout and an unreachable host. */
@@ -249,22 +265,50 @@ async function send(url: URL, input: RestInput, deps: RequestDeps): Promise<Resp
     } catch {
       deps.signal?.throwIfAborted()
       if (timeout.aborted) {
-        throw new ProviderError({ code: "UNAVAILABLE", what: `Specter did not answer within ${deps.timeoutMs} ms`, next: "Try again; if it keeps happening, raise the plugin option requestTimeoutMs." })
+        throw new ProviderError({
+          code: "UNAVAILABLE",
+          what: `Specter did not answer within ${deps.timeoutMs} ms`,
+          next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Try again; if it keeps happening, raise the plugin option requestTimeoutMs.",
+        })
       }
-      throw new ProviderError({ code: "UNAVAILABLE", what: `Could not reach ${current.host}`, next: "Check your network, then try again." })
+      throw new ProviderError({
+        code: "UNAVAILABLE",
+        what: `Could not reach ${current.host}`,
+        next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Check your network, then try again.",
+      })
     }
     const location = response.headers.get("location")
     if (!REDIRECTS.has(response.status) || !location) return response
     await response.body?.cancel().catch(() => undefined)
     const next = new URL(location, current)
     const what = `${input.method} ${current.pathname}`
-    if (!follow) throw new ProviderError({ code: "UNAVAILABLE", what: `Specter answered ${what} with a redirect, and a change never follows one`, next: "Check the path, then call the tool again." })
-    if (hop >= MAX_REDIRECTS) throw new ProviderError({ code: "UNAVAILABLE", what: `Specter redirected more than ${MAX_REDIRECTS} times`, next: "Try again later." })
+    if (!follow) {
+      throw new ProviderError({
+        code: "UNAVAILABLE",
+        what: `Specter answered ${what} with a redirect, and a change never follows one`,
+        next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Check the path, then call the tool again.",
+      })
+    }
+    if (hop >= MAX_REDIRECTS) {
+      throw new ProviderError({
+        code: "UNAVAILABLE",
+        what: `Specter redirected more than ${MAX_REDIRECTS} times`,
+        next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Try again later.",
+      })
+    }
     if (next.protocol !== "https:" && new URL(deps.base ?? REST_BASE).protocol === "https:") {
-      throw new ProviderError({ code: "UNAVAILABLE", what: "Specter redirected to a non-HTTPS address", next: "Try again later." })
+      throw new ProviderError({
+        code: "UNAVAILABLE",
+        what: "Specter redirected to a non-HTTPS address",
+        next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Try again later.",
+      })
     }
     if (!onRestBase(next, deps.base)) {
-      throw new ProviderError({ code: "UNAVAILABLE", what: `Specter redirected ${what} outside its REST API, to ${next.host}, and a read follows redirects only within it`, next: "Try again later; if it keeps happening, report it." })
+      throw new ProviderError({
+        code: "UNAVAILABLE",
+        what: `Specter redirected ${what} outside its REST API, to ${next.host}, and a read follows redirects only within it`,
+        next: input.retry === "never" ? PAID_UNCERTAIN_NEXT : "Try again later; if it keeps happening, report it.",
+      })
     }
     current = next
   }
@@ -272,13 +316,21 @@ async function send(url: URL, input: RestInput, deps: RequestDeps): Promise<Resp
 
 type Body = { data?: unknown; truncated: boolean }
 
-async function readBody(response: Response, key: string): Promise<Body> {
+async function readBody(response: Response, key: string, paid: boolean): Promise<Body> {
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() || undefined
   if (response.status === 204 || !response.body) {
     await response.body?.cancel().catch(() => undefined)
     return { truncated: false }
   }
-  const { bytes, truncated } = await readCapped(response, MAX_READ_BYTES)
+  let bytes: Uint8Array
+  let truncated: boolean
+  try {
+    const read = await readCapped(response, MAX_READ_BYTES)
+    bytes = read.bytes
+    truncated = read.truncated
+  } catch {
+    throw bodyFailure(paid)
+  }
   // A server or proxy that echoes the key back never gets it into a result.
   const text = withoutSecret(new TextDecoder().decode(bytes), key)
   if (contentType && /json/i.test(contentType)) {

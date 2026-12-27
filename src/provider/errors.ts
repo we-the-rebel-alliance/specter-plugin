@@ -6,7 +6,7 @@ import type { ApiOutput } from "./request.js"
 import { API_CONSOLE_URL, SUPPORT_EMAIL } from "./endpoints.js"
 
 /** The contract codes a Specter failure maps to. */
-type ProviderCode = "NEEDS_SIGN_IN" | "RATE_LIMITED" | "CURSOR_EXPIRED" | "CURSOR_INVALID" | "INPUT_INVALID" | "SOURCE_UNKNOWN" | "TOO_LARGE" | "UNAVAILABLE"
+type ProviderCode = "NEEDS_SIGN_IN" | "RATE_LIMITED" | "CURSOR_EXPIRED" | "CURSOR_INVALID" | "INPUT_INVALID" | "SOURCE_UNKNOWN" | "TOO_LARGE" | "BUDGET_EXCEEDED" | "UNAVAILABLE"
 
 /**
  * A refusal from the provider layer. It carries `code`, `what` and `next` in the contract's form, so `register` maps it
@@ -43,14 +43,19 @@ const KEY_REFUSALS: ReadonlySet<string> = new Set(["user_suspended", "api_access
 
 const reportWith = (requestId: string | undefined) => (requestId ? ` If it keeps happening, email ${SUPPORT_EMAIL} with the request ID ${requestId}.` : ` If it keeps happening, email ${SUPPORT_EMAIL}.`)
 const keyStep = `Run /connect, choose "Specter team API key" and paste a current key from Specter's API Console (${API_CONSOLE_URL}), then try again.`
+/** Guidance for a paid call whose post-dispatch outcome is unknown: reconcile before any new attempt. */
+export const PAID_UNCERTAIN_NEXT = "The outcome is uncertain: Specter may have received and charged the request. Check the team's credit usage in Specter before starting a new paid read; do not retry automatically."
+
+/** What a retention 422 means for the caller: a cursor gap for the feed, or an out-of-window input for a direct read. */
+export type RetentionContext = "cursor" | "results"
 
 /**
  * A failed answer as the contract's refusal. Specter's documented answers (from its public reference, not yet confirmed
  * against live responses): 401 and the key-refusing 403s are NEEDS_SIGN_IN; 402 is the provider's own limit, so
- * RATE_LIMITED with the wait Specter named; a retention 422 is CURSOR_EXPIRED; other 400/404/422 answers are
- * INPUT_INVALID; 429 is RATE_LIMITED; a 5xx is UNAVAILABLE.
+ * RATE_LIMITED with the wait Specter named; a retention 422 is CURSOR_EXPIRED on the cursor feed and INPUT_INVALID on a
+ * direct saved-search read; other 400/404/422 answers are INPUT_INVALID; 429 is RATE_LIMITED; a 5xx is UNAVAILABLE.
  */
-export function failureOf(answer: ApiOutput): ProviderError {
+export function failureOf(answer: ApiOutput, retention: RetentionContext = "cursor", paid = false): ProviderError {
   const code = answer.error?.errorCode
   const said = code === undefined ? "" : ` (${code})`
   const waitSeconds = answer.credits?.resetSeconds ?? answer.rateLimit?.resetSeconds
@@ -76,6 +81,13 @@ export function failureOf(answer: ApiOutput): ProviderError {
     return new ProviderError({ code: "INPUT_INVALID", what: "Specter knows no record with that id, or it is not shared with the API", next: "Check the id against the free saved-search list, or the id a search returned, then try again." })
   }
   if (answer.status === 422 && code === "NEW_RESULTS_AFTER_BEYOND_RETENTION") {
+    if (retention === "results") {
+      return new ProviderError({
+        code: "INPUT_INVALID",
+        what: "Specter answered HTTP 422 (NEW_RESULTS_AFTER_BEYOND_RETENTION): newResultsAfter is older than the 60 days Specter retains additions for",
+        next: "Pass newResultsAfter within the last 60 days, or leave it out; for a cursor-based feed use events_list instead.",
+      })
+    }
     return new ProviderError({
       code: "CURSOR_EXPIRED",
       what: "Specter answered HTTP 422: it tracks additions to a saved search for 60 days, and the cursor's watermark is older",
@@ -96,7 +108,7 @@ export function failureOf(answer: ApiOutput): ProviderError {
   return new ProviderError({
     code: "UNAVAILABLE",
     what: `Specter answered HTTP ${answer.status}${said}${answer.requestId === undefined ? "" : ` (request ID ${answer.requestId})`}`,
-    next: `Wait a minute, then try again.${reportWith(answer.requestId)}`,
+    next: paid ? `${PAID_UNCERTAIN_NEXT}${reportWith(answer.requestId)}` : `Wait a minute, then try again.${reportWith(answer.requestId)}`,
     ...extra,
   })
 }

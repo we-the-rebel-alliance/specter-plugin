@@ -23,8 +23,10 @@ Nothing else. The plugin has no telemetry, no webhook and no other endpoint, and
 
 ## Scopes
 
-Specter's MCP OAuth is its own; OpenCode shows and stores it per alias. The REST key has no scopes: Specter's plan decides
-which endpoints it may reach, and a `403 NOT_PERMITTED` says the plan excludes one. The plugin requests no other scope.
+Specter's MCP OAuth metadata publishes `openid` as the one requested scope; OpenCode owns the sign-in, shows that
+requested scope at review and stores the verified granted scopes per alias. The presentation sidecar describes `openid`
+and displays any unknown scope verbatim, escaped. The REST key has no scopes: Specter's plan decides which endpoints it
+may reach, and a `403 NOT_PERMITTED` says the plan excludes one. The plugin requests no other scope.
 
 ## Data
 
@@ -33,16 +35,21 @@ which endpoints it may reach, and a `403 NOT_PERMITTED` says the plan excludes o
 - The saved-search source lists metadata only (company id and name); its page is marked `trust: "untrusted"`, and an
   event whose text holds a secret is refused for good with reason `secret`.
 - Nothing is cached. The plugin stores no response, no cursor and no credential; the consumer keeps its own cursor bound
-  to plugin, source, account and scope.
+  to plugin, source, account alias, saved-search id and the team key's non-secret binding tag, so a changed key, alias or
+  search refuses an old cursor with `CURSOR_INVALID`.
 - Fixtures and tests are invented: no real company, person, key or token is committed. The conformance fixture is
   redacted with `plugin-kit record --check` in CI.
 
 ## Writes and grants
 
 The plugin writes nothing to Specter. It declares no actions and no plan/commit pair, so no action grant is needed. The
-plugin's own methods are reads; Specter's pass-through MCP tools are the vendor's and declared `write` (changes), and the
-plugin makes no provider write itself. The three own methods that may spend credits (`get_company`,
-`saved_search_results` and `events_list`) ask before running, as `docs/capabilities.md` describes.
+plugin's own methods are reads; Specter's undeclared MCP tools ask freshly on every call (even under `allow *`), are
+refused under `read-only`, and may change data or spend team credits past the daily free allowance. The plugin makes no
+provider write itself. The three own methods that may spend credits (`get_company`, `saved_search_results` and
+`events_list`) keep `effect: ask` and disclose their bounded credits in the fresh forced prompt (`price unknown: unit
+credits, limit <credits>`), running on stock OpenCode after approval; a configured credit ceiling refuses over-bound
+calls, and a hosted path makes no provider request without independently verified finite USD proof. No USD price is
+invented or derived from credits, and no option or caller field can supply that proof.
 
 ## Reporting a vulnerability
 

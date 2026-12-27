@@ -25,6 +25,9 @@
   ],
   "connection": {
     "accountLabel": "Specter account",
-    "instructions": "Sign in with your own Specter account. Company lookups and saved searches use a separate team API key and share the team's credit allowance."
+    "instructions": "Sign in with your own Specter account for this alias. Company lookups and saved searches use a separate team API key and share the team's credit allowance. Specter's undeclared MCP tools ask on every call (refused under read-only) and may change data or spend team credits past the daily free allowance.",
+    "scopeDescriptions": {
+      "openid": "Confirm your Specter sign-in identity for this account alias. Specter data reads use the separate team API key."
+    }
   }
 }

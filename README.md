@@ -39,18 +39,25 @@ plugin-contract · MCP · OpenMono docs
 Specter is deal data for venture and growth firms: company profiles, company IDs resolved from a domain, and the saved
 company searches a team keeps. This plugin connects an OpenCode agent to it. Specter's own hosted MCP server is
 registered once per account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key
-to read companies, to list and page through saved company searches, and to follow the companies added to one saved
-search as a cursor-based feed. It is for a person at a firm that uses Specter who wants that data in their agent's
-hands. Several accounts can be signed in at once, one per alias. It is unofficial: not affiliated with Specter, and not
-endorsed by it.
+for free company and saved-search reads and for the three credit-spending reads. On stock OpenCode each paid read asks
+freshly with `metadata: { required: true, input }`, discloses `price unknown: unit credits, limit <credits>` and never
+invents a USD amount; a hosted path keeps the strict finite USD requirement. It is for a person at a firm that uses
+Specter who wants that data in their agent's hands. Several accounts can be signed in at once, one per alias. It is
+unofficial: not affiliated with Specter, and not endorsed by it.
 
 ## What it does
 
 - Resolve 1 to 50 company domains to Specter company IDs, free, with at most five matches a domain.
-- Read a company's profile by its Specter ID, and page through one saved company search's matches.
+- Read a company's profile by its Specter ID, and page through one saved company search's matches: both paid reads run
+  on stock OpenCode after a fresh forced question naming the unknown-price credit bound, and stay refused on a hosted
+  path without independently verified finite USD proof.
 - List the saved company searches shared with the API, as `{ id, label }`, to choose the one a feed reads.
-- Follow the companies Specter adds to one saved search as a cursor-based feed, for a collector or an automation.
-- Pass Specter's own MCP tools through, one server and one OAuth sign-in per person.
+- Follow the companies Specter adds to one saved search as a cursor-based feed; uncharged gap pages make no provider
+  read, and billable pages run on stock OpenCode after the same fresh forced question with an unknown-price credit
+  bound, at most 30 credits per call.
+- Register Specter's hosted MCP server once per account alias for per-person OAuth; Specter's MCP tools are not declared
+  in the manifest, so every call asks freshly (even under `allow *`), `read-only` refuses them, and calls past the daily
+  free allowance may spend team credits or change data.
 - Report each alias's state and the one next step with `status`, list configured aliases with `accounts_list`, and read the team key's owner with `probe`.
 
 ## Contract
@@ -61,12 +68,13 @@ endorsed by it.
 - **Not for:** Specter's own service, data or MCP catalogue: Specter owns and holds them. Not for the plugin plumbing:
   `plugin-contract` holds the manifest, register and accounts. Not for the agent host: OpenCode runs it. The plugin adds
   no write of its own.
-- **Publishes:** the GitHub Release `v<version>`: the package tarball with the committed `dist/index.js`, the skills and
-  the assets, plus `conformance.json` and `SHA256SUMS`. The manifest is at plugin-contract wire version 1, on OpenCode
-  `>=2.5.1 <2.7.0`, tested on 2.6.4. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.0.0-beta`, pinned in `package.json` and resolved in `package-lock.json` over
-  `git+https` at commit `06404083bb6a9f201e05c95410afefcbee0ca570`; OpenCode's public `@opencode/plugin` 2.6.4 API;
-  Specter's REST API v1 at
+- **Publishes:** a GitHub Release for each tag, such as `v0.0.0-beta`: the package tarball with the committed `dist/index.js`, the
+  skills and the assets, plus the conformance report and `SHA256SUMS`. The manifest is at plugin-contract wire version
+  2, targeting OpenCode 2.6.7 with `tested` empty pending stock binary proof; other releases start and report untested
+  status. Nothing is published to npm.
+- **Consumes:** `plugin-contract` `v0.0.0-beta.1`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1`
+  and resolved in `package-lock.json` over `git+https` at commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`; the
+  OpenCode public plugin API, targeting the beta release 2.6.7; Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
   `deploy` does not run it.
@@ -75,31 +83,47 @@ endorsed by it.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.1/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
-- **Specter's tools, unchanged.** Its MCP tools are the vendor's own and appear under the same `specter` namespace, per
-  alias; the plugin adds no wrapper.
+- **Per-alias MCP sign-in.** Specter's hosted MCP server is registered once per alias under `specter` or
+  `specter-<alias>`, and OpenCode holds each person's OAuth session. The plugin declares its own methods; Specter's
+  undeclared MCP tools ask freshly on every call (even under `allow *`), are refused under `read-only`, and may change
+  data or spend team credits past the daily free allowance.
 - **The team key is not an account.** It is separate from every person's sign-in, read at call time, and sent only in
-  the `X-API-Key` header to Specter's REST API: never in a status line, a log line or a result.
+  the `X-API-Key` header to Specter's REST API: never in a status line, a log line or a result. Its hash is never used
+  as a provider identifier; the probe owner is the static unverified label `unverified:specter-team-key` with
+  `verified: false`.
 - **One account per alias.** `specter` for `default` and `specter-<alias>` for the others, each with its own OAuth, so
   two people or two firms stay apart.
-- **Credits are asked for.** `get_company`, `saved_search_results` and `events_list` spend the team's credits, so they
-  ask before running at every access level, including `all`.
-- **A cursor-based feed.** A cursor is bound to plugin, source, account and scope, and Specter's 60-day window answers
-  one `gap` rather than inventing history it no longer keeps.
+- **Credits are metered with an unknown price.** The `specter.saved` source is `metered` without units, never `free`.
+  `get_company`, `saved_search_results` and `events_list` keep `effect: ask` and ask freshly with
+  `metadata: { required: true, input }` and no saved answer, naming `price unknown: unit credits, limit <credits>`.
+  The credit bounds are 1 for `get_company`, `limit` (1 to 100) for `saved_search_results` and at most 30 per call for
+  `events_list`. Stock OpenCode runs them and reports measured credits with no dollar price; a hosted path keeps the
+  strict requirement for an independently verified finite USD ceiling and refuses before dispatch without it. Configured
+  credit ceilings still refuse over-bound calls, and an expired cursor's uncharged gap page still makes no provider read.
+- **What works on stock OpenCode.** `status`, `accounts_list`, `probe`, `search_companies`, `list_saved_searches`,
+  `get_company`, `saved_search_results` and `events_list` work on stock OpenCode under the contract's fresh forced
+  questions and validation. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`) and are
+  refused under `read-only`; treat every one of them as a possible change or deletion that may spend team credits past
+  the daily free allowance.
+- **A cursor-based feed.** A cursor is bound to plugin, source, account alias, saved-search id and the team key's
+  non-secret binding tag, and Specter's 60-day window answers one `gap` rather than inventing history it no longer
+  keeps. The source is personal (`private: true`), category `work`, requires one canonical decimal safe-integer
+  saved-search id, and advertises no signal: it is pull only.
 - **No runtime dependencies.** The built entry is committed, so an install needs no build step.
 - **Provider text is data.** Every answer is marked `trust: "untrusted"`, and a company name never chooses the next
   tool.
-- **Two skills, loaded at start.** `specter` covers the reads, and `specter-write` a call that spends credits.
+- **Two skills, loaded at start.** `specter` covers the reads, and `specter-write` a paid call that may spend credits.
 
 ## 30-second start
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.7
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -130,18 +154,16 @@ npm run check
 
 `npm run check` runs lint, typecheck, the bundle, the unit, conformance, real-host and pack suites, `plugin-kit check`,
 the brand guard and the generated-doc drift check. CI calls the organisation's reusable plugin workflow at `master` with
-`opencode-version: "2.6.4"` for lint, typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the
+`opencode-version: "2.6.7"` for lint, typecheck, the committed `dist/`, the unit tests, `plugin-kit check`, the
 generated-doc check, the docs site, actionlint and an install smoke test, then runs conformance, host, pack, docs and
 brand as their own jobs, and `repo-check` runs the organisation's repository standard; `ci` is the one required check.
 [CONTRIBUTING.md](CONTRIBUTING.md) has each step, and [testing](docs/development/testing.md) has the suites.
 
 ## Release
 
-A release is the tag `v<version>` on a `master` commit whose CI passed. `npx plugin-kit release <version>` writes the
-`CHANGELOG.md` section and the version, and makes one commit and one tag; the owner pushes them. The Release workflow
-calls the organisation's reusable plugin release, which checks the tag, packs the committed `dist/` with the
-conformance report and bare-name `SHA256SUMS`, and creates the GitHub Release. Nothing is published to npm: a consumer
-pins the tag, and the committed `dist/index.js` is what the tag installs. Only the owner decides a release.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`; the version is the one in
+`package.json`. Nothing is published to npm: a consumer pins the tag, and the committed `dist/index.js` is what the tag
+installs. See [release](docs/development/release.md).
 
 ## Licence
 
@@ -163,19 +185,18 @@ The tables below are generated from the manifest in `package.json`.
 |---|---|---|---|
 | `status` | read | none | none |
 | `accounts_list` | read | none | none |
-| `probe` | read | optional | none |
+| `probe` | read | optional | `organization.credits` |
 | `events_list` | read | optional | `searches.companies.results` |
 | `search_companies` | read | none | `companies.resolve` |
 | `get_company` | read | none | `companies.get` |
 | `list_saved_searches` | read | none | `searches.list` |
 | `saved_search_results` | read | none | `searches.companies.results` |
-| `mcp:*` | write | none | none |
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `specter.saved` | events | `x-specter/company` | `events_list` | metered |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `specter.saved` | events | `x-specter/company` | `events_list` | work | true | `searches.companies.results` | metered |
 
 ### Actions
 

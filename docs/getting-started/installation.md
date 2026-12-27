@@ -2,21 +2,25 @@
 
 ## What you need
 
-- **OpenCode 2.6.4.** The plugin accepts `>=2.5.1 <2.7.0` and refuses another release with `HOST_UNTESTED`, unless
-  `allowUntestedHost` is `true`.
-- **A Specter seat** for Specter's own MCP server. The sign-in is per person, and the plugin never sees it.
+- **OpenCode 2.6.7.** The plugin supports and recommends exactly 2.6.7 and reports an untested host in `status` when it
+  runs on another release; `allowUntestedHost` is reserved and cannot override the report. The beta's `tested` list stays
+  empty until stock binary proof is recorded.
+- **A Specter seat** for Specter's MCP server sign-in. The sign-in is per person, held by OpenCode, and the plugin never
+  sees it. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`), are refused under
+  `read-only`, and may change data or spend team credits past the daily free allowance.
 - **API access for the team**, for the plugin's own tools and the feed. The team's one key is in Specter's
-  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits.
+  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits. On stock OpenCode paid
+  reads ask freshly with an unknown-price credit bound before running; hosted paths refuse without verified USD proof.
 - **Node 24, and Bun 1.4 only to work on the plugin.** A consumer installs the committed `dist/index.js`, so no build
   step runs in OpenCode.
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.7
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta
 ```
 
-`v0.0.7` is the current release. Restart OpenCode so the plugin's setup runs.
+`v0.0.0-beta` is a beta release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -37,7 +41,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.7",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -48,8 +52,9 @@ See [Accounts](../accounts.md) for the server names and how a call names an alia
 
 ## Check the install
 
-Ask the agent for `tools.specter.status`. It names the plugin's version, the host range, each alias's MCP server state
-and one next step, and makes no upstream call.
+Ask the agent for `tools.specter.status`. It names the plugin's version, the exact host target, each alias's MCP server
+state and one next step, and makes no upstream call. The host-owned connection screen shows the requested `openid` scope
+before sign-in and the verified granted scopes after a fresh probe; a callback alone is not a connection.
 
 ## Uninstall
 

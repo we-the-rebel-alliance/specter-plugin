@@ -1,0 +1,262 @@
+{
+  "$comment": "Deterministic synthetic route expectations for every one of specter's own methods. Every company, search and key is invented; no live provider was called.",
+  "plugin": "@we-the-rebel-alliance/specter-plugin",
+  "manifest": {
+    "version": 2,
+    "host": {
+      "opencode": "2.6.7",
+      "tested": []
+    },
+    "ownMethods": {
+      "status": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "accounts_list": {
+        "class": "read",
+        "accounts": "none"
+      },
+      "probe": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": null,
+        "operations": [
+          "organization.credits"
+        ]
+      },
+      "events_list": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": "ask",
+        "operations": [
+          "searches.companies.results"
+        ]
+      },
+      "search_companies": {
+        "class": "read",
+        "accounts": "none",
+        "effect": null,
+        "operations": [
+          "companies.resolve"
+        ]
+      },
+      "get_company": {
+        "class": "read",
+        "accounts": "none",
+        "effect": "ask",
+        "operations": [
+          "companies.get"
+        ]
+      },
+      "list_saved_searches": {
+        "class": "read",
+        "accounts": "none",
+        "effect": null,
+        "operations": [
+          "searches.list"
+        ]
+      },
+      "saved_search_results": {
+        "class": "read",
+        "accounts": "none",
+        "effect": "ask",
+        "operations": [
+          "searches.companies.results"
+        ]
+      }
+    },
+    "mcp": {
+      "reviewedExpansion": []
+    },
+    "source": {
+      "id": "specter.saved",
+      "kind": "events",
+      "category": "work",
+      "private": true,
+      "scopeKeys": [
+        "search"
+      ],
+      "signals": []
+    },
+    "actions": [],
+    "events": []
+  },
+  "positive": {
+    "status": {},
+    "accounts_list": {},
+    "probe": {
+      "account": "work",
+      "source": "saved"
+    },
+    "events_list": {
+      "account": "work",
+      "source": "saved",
+      "scope": {
+        "search": "5432"
+      },
+      "since": "2020-01-01T00:00:00.000Z",
+      "limit": 100
+    },
+    "search_companies": {
+      "domains": [
+        "hedgehog.example"
+      ]
+    },
+    "get_company": {
+      "id": "hedgehog"
+    },
+    "list_saved_searches": {},
+    "saved_search_results": {
+      "searchId": "5432"
+    }
+  },
+  "negative": {
+    "status": [
+      {
+        "input": {
+          "extra": true
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "accounts_list": [
+      {
+        "input": {
+          "extra": true
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "probe": [
+      {
+        "input": {
+          "account": "work",
+          "source": "gmail"
+        },
+        "code": "SOURCE_UNKNOWN"
+      }
+    ],
+    "events_list": [
+      {
+        "input": {
+          "account": "work",
+          "source": "gmail",
+          "scope": {
+            "search": "5432"
+          }
+        },
+        "code": "SOURCE_UNKNOWN"
+      },
+      {
+        "input": {
+          "account": "work",
+          "source": "saved",
+          "scope": {}
+        },
+        "code": "INPUT_INVALID"
+      },
+      {
+        "input": {
+          "account": "work",
+          "source": "saved",
+          "scope": {
+            "search": [
+              "5432"
+            ]
+          }
+        },
+        "code": "INPUT_INVALID"
+      },
+      {
+        "input": {
+          "account": "work",
+          "source": "saved",
+          "scope": {
+            "other": "5432"
+          }
+        },
+        "code": "INPUT_INVALID"
+      },
+      {
+        "input": {
+          "account": "work",
+          "source": "saved",
+          "scope": {
+            "search": "05432"
+          }
+        },
+        "code": "INPUT_INVALID"
+      },
+      {
+        "input": {
+          "account": "work",
+          "source": "saved",
+          "scope": {
+            "search": "9007199254740992"
+          }
+        },
+        "code": "INPUT_INVALID"
+      }
+    ],
+    "search_companies": [
+      {
+        "input": {
+          "domains": []
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "get_company": [
+      {
+        "input": {
+          "id": ""
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "list_saved_searches": [
+      {
+        "input": {
+          "extra": true
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "saved_search_results": [
+      {
+        "input": {
+          "searchId": "not-a-number"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      },
+      {
+        "input": {
+          "searchId": "9007199254740992"
+        },
+        "code": "INPUT_INVALID"
+      },
+      {
+        "input": {
+          "searchId": "5432",
+          "newResultsAfter": "2026-02-30T09:00:00Z"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      },
+      {
+        "input": {
+          "searchId": "5432",
+          "newResultsAfter": "2026-11-19T09:00:00+24:00"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ]
+  }
+}

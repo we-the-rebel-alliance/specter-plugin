@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.js"
+import { isRfc3339DateTime } from "../../src/handlers/saved_search_results.js"
 import type { CompanyRecord } from "../../src/provider/companies.js"
-import { createProvider, ownerOf, fingerprintOf, TEAM_INTEGRATION_ID } from "../../src/provider/specter.js"
+import { createProvider, keyTagOf, TEAM_INTEGRATION_ID, TEAM_KEY_LABEL, TEAM_KEY_OWNER } from "../../src/provider/specter.js"
 import { API_KEY_HEADER } from "../../src/provider/endpoints.js"
 import type { SpecterProvider } from "../../src/provider/specter.js"
 import { manifest, version } from "../../src/manifest.js"
-import { COMPANIES, INVENTED_KEY, SAVED, SEARCHES } from "./helpers.js"
+import { COMPANIES, INVENTED_KEY, OWNER, SAVED, SEARCHES } from "./helpers.js"
 
 const signal = new AbortController().signal
 
@@ -25,14 +26,16 @@ const call = (account = "work", unguarded: readonly string[] = []): MethodCall =
     door: "rpc",
   }) as unknown as MethodCall
 
-const owner = { id: "specter:key:0123456789abcdef", label: "Specter team key 01234567" }
+const owner = OWNER
 
 function fakeProvider(over: Partial<SpecterProvider> = {}): SpecterProvider {
   return {
+    requireKey: async () => {},
     resolveCompanies: async (domains) => domains.map((domain) => ({ domain, matches: [{ id: "hedgehog-co", name: "Hedgehog Labs" }] })),
     getCompany: async () => COMPANIES.hedgehog as unknown as CompanyRecord,
     listSavedSearches: async () => [{ id: SEARCHES.work, label: "Bristol software (company, 2 new, 2 total)" }],
     savedSearchResults: async (input) => ({ searchId: input.searchId, page: input.page, limit: input.limit, companies: [COMPANIES.hedgehog as unknown as CompanyRecord], truncated: false, credits: 1 }),
+    savedSearchPreflight: async () => ({ kind: "billable", maxCredits: 30 }),
     savedSearchPage: async () => ({
       source: "saved",
       account: "work",
@@ -52,7 +55,7 @@ const deps = (provider: SpecterProvider = fakeProvider(), servers: () => Promise
   manifest,
   version,
   options: { accounts: { work: {}, personal: {} } },
-  hostVersion: "2.6.4",
+  hostVersion: "2.6.7",
   provider,
   servers,
   problems: () => [] as readonly string[],
@@ -62,6 +65,15 @@ describe("the handler table", () => {
   test("declares exactly the manifest's methods", () => {
     const handlers = createHandlers(deps())
     expect(Object.keys(handlers).sort()).toEqual(["accounts_list", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
+  })
+
+  test("keeps every tool description single-line within 300 characters and the namespace within 400", () => {
+    for (const [name, handler] of Object.entries(createHandlers(deps()))) {
+      expect(handler.description, name).not.toMatch(/[\r\n]/)
+      expect(handler.description.length, name).toBeLessThanOrEqual(300)
+    }
+    expect(manifest.plugin.summary).not.toMatch(/[\r\n]/)
+    expect(manifest.plugin.summary.length).toBeLessThanOrEqual(400)
   })
 
   test("accounts_list returns every non-reserved alias in options order and validates empty object input", async () => {
@@ -92,7 +104,7 @@ describe("the handler table", () => {
     expect(answer).toMatchObject({
       name: "specter",
       version,
-      host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
+      host: { version: "2.6.7", range: "2.6.7", tested: [] },
       state: "needs_sign_in",
       accounts: [
         { alias: "work", state: "needs_sign_in" },
@@ -118,42 +130,116 @@ describe("the handler table", () => {
     expect(noAgents["nextStep"]).toMatch(/OpenCode did not report its agents/)
   })
 
-  test("probe answers the key's fingerprint, with no content", async () => {
+  test("probe answers an unverified team-key owner label, never a key hash or provider id, with no content", async () => {
     const handlers = createHandlers(deps())
     expect(await handlers["probe"]!.run({ source: "saved" }, call("personal"))).toEqual({ source: "saved", account: "personal", owner, trust: "untrusted" })
+    expect(owner).toEqual(TEAM_KEY_OWNER)
+    expect(owner.id).not.toContain("key:")
+    expect(owner.verified).toBe(false)
     await expect(handlers["probe"]!.run({ source: "gmail" }, call())).rejects.toMatchObject({ code: "SOURCE_UNKNOWN" })
   })
 
-  test("events_list passes the account and the input to the feed", async () => {
+  test("events_list answers an uncharged gap page and runs a billable page on stock OpenCode", async () => {
     let seen: unknown
+    const page = { source: "saved", account: "personal", owner, events: [], cursor: "cursor", more: true, trust: "untrusted" as const, gap: { reason: "expired" as const, since: "2020-01-01T00:00:00.000Z" }, cost: { units: [{ per: "company", count: 0 }] } }
+    const billable = { source: "saved", account: "personal", owner, events: [], cursor: "cursor-2", more: false, trust: "untrusted" as const, cost: { units: [{ per: "company", count: 2 }] } }
     const handlers = createHandlers(
       deps(
         fakeProvider({
-          savedSearchPage: async (input, account) => {
+          savedSearchPreflight: async (input, account) => {
             seen = { input, account }
-            return { source: "saved", account, owner, events: [], cursor: "cursor", more: false, trust: "untrusted" }
+            return { kind: "page", page }
           },
         }),
       ),
     )
     const input = { source: "saved", scope: { search: "5432" } }
-    await handlers["events_list"]!.run(input, call("personal"))
+    await expect(handlers["events_list"]!.run(input, call("personal"))).resolves.toEqual(page)
     expect(seen).toEqual({ input, account: "personal" })
+    const stock = createHandlers(deps(fakeProvider({ savedSearchPreflight: async () => ({ kind: "billable", maxCredits: 25 }), savedSearchPage: async () => billable })))
+    await expect(stock["events_list"]!.run(input, call("personal"))).resolves.toEqual(billable)
+    const hosted = createHandlers({
+      ...deps(fakeProvider({ savedSearchPreflight: async () => ({ kind: "billable", maxCredits: 30 }) })),
+      spendAuthority: "host",
+    })
+    await expect(hosted["events_list"]!.run(input, call("personal"))).rejects.toMatchObject({
+      code: "BUDGET_EXCEEDED",
+      message: expect.stringContaining("up to 30 Specter credits"),
+    })
   })
 
-  test("the own tools answer their shapes and their credit cost", async () => {
-    const handlers = createHandlers(deps())
+  test("saved_search_results refuses malformed RFC 3339 dates before the key check and spend boundary", async () => {
+    let keyChecks = 0
+    const handlers = createHandlers(deps(fakeProvider({ requireKey: async () => { keyChecks += 1 } })))
+    const invalid = [
+      "2026-13-01T00:00:00Z",
+      "2026-00-10T00:00:00Z",
+      "2026-02-30T00:00:00Z",
+      "2026-02-29T00:00:00Z",
+      "2026-04-31T00:00:00Z",
+      "2026-11-19T24:00:00Z",
+      "2026-11-19T09:60:00Z",
+      "2026-11-19T09:00:60Z",
+      "2026-11-19T09:00:00+24:00",
+      "2026-11-19T09:00:00+02:60",
+      "2026-11-19T09:00:00",
+      "2026-11-19 09:00:00Z",
+      "2026-11-19t09:00:00Z",
+      "2026-11-19T09:00:00z",
+      "not-a-date",
+    ]
+    for (const newResultsAfter of invalid) {
+      await expect(handlers["saved_search_results"]!.run({ searchId: SEARCHES.work, newResultsAfter }, call("default")), newResultsAfter).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    }
+    expect(keyChecks).toBe(0)
+    for (const newResultsAfter of ["2024-02-29T09:00:00Z", "2026-11-19T09:00:00Z", "2026-11-19T09:00:00.123+05:30", "2026-11-19T09:00:00-00:00", "2026-11-19T09:00:00+23:59"]) {
+      await expect(handlers["saved_search_results"]!.run({ searchId: SEARCHES.work, newResultsAfter }, call("default")), newResultsAfter).resolves.toMatchObject({
+        searchId: SEARCHES.work,
+        cost: { credits: 1 },
+        trust: "untrusted",
+      })
+    }
+    expect(keyChecks).toBe(5)
+    expect(isRfc3339DateTime("2024-02-29T09:00:00Z")).toBe(true)
+    expect(isRfc3339DateTime("2026-02-29T09:00:00Z")).toBe(false)
+    const schema = handlers["saved_search_results"]!.input as { properties?: { newResultsAfter?: { format?: string } } }
+    expect(schema.properties?.newResultsAfter?.format).toBe("date-time")
+  })
+
+  test("free tools answer their shapes and paid tools run with credit costs and no USD claim on stock OpenCode", async () => {
+    let paidCalls = 0
+    const handlers = createHandlers(
+      deps(
+        fakeProvider({
+          getCompany: async () => {
+            paidCalls += 1
+            return COMPANIES.hedgehog as unknown as CompanyRecord
+          },
+          savedSearchResults: async (input) => {
+            paidCalls += 1
+            return { searchId: input.searchId, page: input.page, limit: input.limit, companies: [], truncated: false, credits: 1 }
+          },
+        }),
+      ),
+    )
     expect(await handlers["search_companies"]!.run({ domains: ["hedgehog.example"] }, call("default"))).toEqual({
       resolved: [{ domain: "hedgehog.example", matches: [{ id: "hedgehog-co", name: "Hedgehog Labs" }] }],
       cost: { credits: 0 },
       trust: "untrusted",
     })
-    const company = (await handlers["get_company"]!.run({ id: "hedgehog-co" }, call("default"))) as { company: { id: string }; cost: { credits: number } }
-    expect(company.company.id).toBe("hedgehog-co")
-    expect(company.cost.credits).toBe(1)
+    const company = (await handlers["get_company"]!.run({ id: "hedgehog-co" }, call("default"))) as { company: { id: string; name: string }; cost: { credits: number }; trust: string }
+    expect(company).toMatchObject({ company: { id: "hedgehog-co", name: "Hedgehog Labs" }, cost: { credits: 1 }, trust: "untrusted" })
+    await expect(handlers["get_company"]!.run({ id: "bad id" }, call("default"))).rejects.toMatchObject({ code: "INPUT_INVALID" })
     expect(await handlers["list_saved_searches"]!.run({}, call("default"))).toEqual({ options: [{ id: SEARCHES.work, label: "Bristol software (company, 2 new, 2 total)" }] })
-    const results = (await handlers["saved_search_results"]!.run({ searchId: SEARCHES.work }, call("default"))) as Record<string, unknown>
-    expect(results).toMatchObject({ searchId: SEARCHES.work, page: 0, limit: 25, truncated: false, cost: { credits: 1 } })
+    const results = (await handlers["saved_search_results"]!.run({ searchId: SEARCHES.work }, call("default"))) as { limit: number; page: number; cost: { credits: number }; trust: string }
+    expect(results).toMatchObject({ limit: 25, page: 0, cost: { credits: 1 }, trust: "untrusted" })
+    await expect(handlers["saved_search_results"]!.run({ searchId: SEARCHES.work, limit: 100 }, call("default"))).resolves.toMatchObject({ limit: 100, cost: { credits: 1 } })
+    await expect(handlers["saved_search_results"]!.run({ searchId: SEARCHES.work, limit: 101 }, call("default"))).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    await expect(handlers["saved_search_results"]!.run({ searchId: "not-a-number" }, call("default"))).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    expect(paidCalls).toBe(3)
+    // A hosted path keeps the USD requirement and refuses before the provider.
+    const hosted = createHandlers({ ...deps(fakeProvider()), spendAuthority: "host" })
+    await expect(hosted["get_company"]!.run({ id: "hedgehog-co" }, call("default"))).rejects.toMatchObject({ code: "BUDGET_EXCEEDED" })
   })
 })
 
@@ -162,12 +248,17 @@ describe("the provider", () => {
     const provider = createProvider({ key: async () => undefined, timeoutMs: 1000, fetch: async () => new Response("[]") })
     await expect(provider.resolveCompanies(["hedgehog.example"], signal)).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })
     await expect(provider.owner(signal)).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })
+    await expect(provider.savedSearchPage({ source: "saved", scope: { search: SEARCHES.work } }, "work", signal)).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })
+    await expect(provider.savedSearchPreflight({ source: "saved", scope: { search: SEARCHES.work } }, "work", signal)).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })
   })
 
-  test("the owner is the key's fingerprint, and the team key is not an account", () => {
-    expect(fingerprintOf(INVENTED_KEY)).toMatch(/^[0-9a-f]{16}$/)
-    expect(ownerOf(fingerprintOf(INVENTED_KEY))).toEqual({ id: `specter:key:${fingerprintOf(INVENTED_KEY)}`, label: `Specter team key ${fingerprintOf(INVENTED_KEY).slice(0, 8)}` })
+  test("the owner is an unverified static label, and the internal key tag is non-secret and stable", () => {
+    expect(keyTagOf(INVENTED_KEY)).toMatch(/^[0-9a-f]{16}$/)
+    expect(keyTagOf(INVENTED_KEY)).toBe(keyTagOf(INVENTED_KEY))
+    expect(keyTagOf(INVENTED_KEY)).not.toBe(keyTagOf("another-invented-key"))
     expect(TEAM_INTEGRATION_ID).toBe("specter-team")
+    expect(TEAM_KEY_LABEL).toBe("Specter team API key")
+    expect(TEAM_KEY_OWNER).toEqual({ id: "unverified:specter-team-key", label: "Specter team API key", verified: false })
   })
 
   test("reads the saved-search results page and the free list through the provider", async () => {
@@ -183,6 +274,38 @@ describe("the provider", () => {
     expect(page.credits).toBe(1)
     expect(page.companies.map((company) => company.id)).toEqual(["hedgehog-co"])
     expect((await provider.listSavedSearches(signal)).map((option) => option.id)).toEqual(["5432"])
+    await expect(provider.savedSearchResults({ searchId: "9007199254740992", page: 0, limit: 25 }, signal)).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    await expect(provider.savedSearchResults({ searchId: "05432", page: 0, limit: 25 }, signal)).rejects.toMatchObject({ code: "INPUT_INVALID" })
+  })
+
+  test("a retention 422 on a direct results read is INPUT_INVALID, not a cursor gap", async () => {
+    const provider = createProvider({
+      key: async () => INVENTED_KEY,
+      timeoutMs: 1000,
+      fetch: async () => new Response(JSON.stringify({ errorCode: "NEW_RESULTS_AFTER_BEYOND_RETENTION" }), { status: 422, headers: { "content-type": "application/json", date: "Fri, 20 Nov 2026 09:00:00 GMT" } }),
+    })
+    await expect(provider.savedSearchResults({ searchId: SEARCHES.work, newResultsAfter: "2026-01-01T00:00:00Z", page: 0, limit: 25 }, signal)).rejects.toMatchObject({
+      code: "INPUT_INVALID",
+      what: expect.stringContaining("60 days"),
+    })
+  })
+
+  test("the saved-search list is complete, not silently cut at 64, and a truncated body fails explicitly", async () => {
+    const many = Array.from({ length: 100 }, (_, index) => ({ id: 1000 + index, name: `Search ${index}`, product_type: "company" }))
+    const full = createProvider({
+      key: async () => INVENTED_KEY,
+      timeoutMs: 1000,
+      fetch: async () => new Response(JSON.stringify(many), { headers: { "content-type": "application/json" } }),
+    })
+    expect((await full.listSavedSearches(signal)).length).toBe(100)
+
+    const huge = Array.from({ length: 1200 }, (_, index) => ({ id: 10_000 + index, name: `${"x".repeat(180)}-${index}`, product_type: "company" }))
+    const cut = createProvider({
+      key: async () => INVENTED_KEY,
+      timeoutMs: 1000,
+      fetch: async () => new Response(JSON.stringify(huge), { headers: { "content-type": "application/json" } }),
+    })
+    await expect(cut.listSavedSearches(signal)).rejects.toMatchObject({ code: "UNAVAILABLE", what: expect.stringContaining("cut") })
   })
 
   test("the saved-search page reads through the team key and the fixed clock", async () => {
@@ -197,6 +320,8 @@ describe("the provider", () => {
     })
     const page = await provider.savedSearchPage({ source: "saved", scope: { search: SEARCHES.work }, since: "2026-11-19T09:00:00Z" }, "work", signal)
     expect(page.events).toHaveLength(2)
+    expect(page.account).toBe("work")
+    expect(page.owner).toEqual(OWNER)
     expect(page.cost).toEqual({ units: [{ per: "company", count: 2 }] })
     expect(headers[API_KEY_HEADER]).toBe(INVENTED_KEY)
   })

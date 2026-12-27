@@ -38,10 +38,15 @@ describe("Specter failures, as contract refusals", () => {
     expect(failureOf(failure(402, "DAILY_CREDIT_CAP_REACHED")).what).toMatch(/daily credit limit/)
   })
 
-  test("an expired retention cutoff is CURSOR_EXPIRED", () => {
-    const error = failureOf(failure(422, "NEW_RESULTS_AFTER_BEYOND_RETENTION"))
-    expect(error.code).toBe("CURSOR_EXPIRED")
-    expect(error.message).toMatch(/60 days/)
+  test("an expired retention cutoff is CURSOR_EXPIRED for the feed and INPUT_INVALID for a direct saved-search read", () => {
+    const cursor = failureOf(failure(422, "NEW_RESULTS_AFTER_BEYOND_RETENTION"))
+    expect(cursor.code).toBe("CURSOR_EXPIRED")
+    expect(cursor.message).toMatch(/60 days/)
+    const direct = failureOf(failure(422, "NEW_RESULTS_AFTER_BEYOND_RETENTION", { serverTime: "Fri, 20 Nov 2026 09:00:00 GMT" }), "results")
+    expect(direct.code).toBe("INPUT_INVALID")
+    expect(direct.since).toBeUndefined()
+    expect(direct.message).toMatch(/newResultsAfter/)
+    expect(direct.message).not.toMatch(/CURSOR_EXPIRED|gap and restarts/)
   })
 
   test("404, 400, 422, 429, 5xx and a bare failure map by the reference", () => {

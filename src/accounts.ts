@@ -3,8 +3,9 @@
 // Two different things sign in to Specter, and they must not collide:
 //
 // - Every account alias is Specter's own MCP server, `<name>` for `default` and `<name>-<alias>` otherwise. OpenCode
-//   holds that OAuth per person, and the vendor's MCP tools are passed through under those names. Alias `team` is
-//   refused because `specter-team` belongs to the team key integration.
+//   holds that OAuth per person, and registers the vendor's MCP tools under those names, where OpenCode's own
+//   permission settings govern them. Alias `team` is refused because `specter-team` belongs to the team key
+//   integration.
 // - The plugin's own tools and the saved-search feed use the **team's** API key. It is one key for the whole team, not a
 //   person's, so it is not an account: it is a separate integration, `specter-team`, and its methods are `accounts: none`.
 import type { Plugin } from "@opencode/plugin"

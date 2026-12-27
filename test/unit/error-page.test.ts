@@ -4,7 +4,7 @@
 // - a code the plugin raises may not be filed as unreachable (it was: the page called `SOURCE_UNKNOWN` unreachable, and
 //   `events_list` and `probe` raise it);
 // - a code offered a next step in `## The common ones` must have a raise site somewhere, in this plugin or in the
-//   contract it loads (`BUDGET_EXCEEDED` had none, and the page still offered a next step);
+//   contract it loads;
 // - no code may be both offered a next step and filed as one this plugin cannot answer.
 //
 // The closing paragraph and the common list are different claims on the page, so they are read by different tests.
@@ -87,7 +87,6 @@ describe("the error page's reachability claims", () => {
   })
 
   test("every code offered a next step has a raise site", () => {
-    // `BUDGET_EXCEEDED` is in the contract's code table only, and the page offered it a next step. It is not reachable.
     const reachable = reachableCodes()
     const orphans = commonInDocs().filter((code) => !reachable.has(code))
     expect(orphans, `the page offers a next step for ${orphans.join(", ")}, which no code path raises`).toEqual([])

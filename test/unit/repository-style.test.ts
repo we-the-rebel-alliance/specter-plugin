@@ -57,9 +57,14 @@ const HISTORY: readonly (readonly [RegExp, string])[] = [
 /** The files the style holds, besides the README and the docs. */
 const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] as const
 
-/** The organisation's reusable workflows, the ref the plugin CI tracks and the pinned reusable release. */
+/** The organisation's reusable workflows, the ref the plugin CI tracks and the previous pinned plugin release. */
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
 const RELEASE_PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+
+/** The release tag a package version names: v<version>. */
+function releaseTag(version: string): string {
+  return `v${version}`
+}
 
 /** The three suites the reusable plugin CI does not run, each as its own job. */
 const SUITES = [
@@ -187,8 +192,8 @@ describe("the repository style", () => {
     for (const [pattern, what] of HISTORY) expect(text, `the README names ${what}`).not.toMatch(pattern)
   })
 
-  test("the README names the released tag a consumer pins", () => {
-    expect(read("README.md")).toMatch(/github:we-the-rebel-alliance\/specter-plugin#v\d+\.\d+\.\d+/u)
+  test("the README names a release tag a consumer pins", () => {
+    expect(read("README.md")).toMatch(/github:we-the-rebel-alliance\/specter-plugin#(?:beta-)?v\d+\.\d+\.\d+/u)
   })
 
   test("every relative link in the README and the docs resolves", () => {
@@ -284,7 +289,7 @@ describe("the repository style", () => {
   test("CI calls the org's reusable plugin workflow and repository check, and ci needs every job", () => {
     const jobs = workflow(".github/workflows/ci.yml").jobs ?? {}
     expect(jobs["plugin"]?.uses).toBe(`${REUSABLE}/reusable-plugin-ci.yml@master`)
-    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.4" })
+    expect(jobs["plugin"]?.with).toEqual({ runner: "boxd-public", install: true, "opencode-version": "2.6.7" })
     for (const [job, command] of SUITES) {
       expect(jobs[job]?.["runs-on"], `${job} does not run on boxd-public`).toBe("boxd-public")
       expect(
@@ -400,18 +405,26 @@ describe("the repository style", () => {
     expect(deploy?.steps?.some((step) => step.uses === "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346")).toBe(true)
   })
 
-  test("the release workflow calls the org's reusable plugin release, pinned, with contents: write", () => {
+  test("the release workflow calls the organisation's reusable plugin release at one pinned commit", () => {
     const jobs = workflow(".github/workflows/release.yml").jobs ?? {}
     expect(jobs["release"]?.uses).toBe(`${REUSABLE}/reusable-plugin-release.yml@${RELEASE_PIN}`)
     expect(jobs["release"]?.with).toEqual({ runner: "boxd-public" })
     expect(jobs["release"]?.permissions).toEqual({ contents: "write" })
   })
 
-  test("the package tests OpenCode 2.6.4 over a 2.4.5 floor", () => {
+  test("the package supports only the exact 2.6.7 beta host, with tested empty pending binary proof", () => {
     const pkg = JSON.parse(read("package.json")) as {
-      readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } } }
+      readonly capabilities: {
+        readonly version: number
+        readonly plugin: { readonly host: { readonly opencode: string; readonly tested: readonly string[] } }
+      }
+      readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.capabilities.plugin.host).toEqual({ opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] })
+    expect(pkg.capabilities.version).toBe(2)
+    expect(pkg.capabilities.plugin.host).toEqual({ opencode: "2.6.7", tested: [] })
+    for (const name of ["@opencode/client", "@opencode/plugin", "@opencode/sdk"]) {
+      expect(pkg.devDependencies?.[name]).toBe("2.6.7")
+    }
   })
 
   test("the package is private, describes itself in house style and takes the contract over HTTPS", () => {
@@ -421,7 +434,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.7")
+    expect(pkg.version).toBe("0.0.0-beta")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
@@ -429,13 +442,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#06404083bb6a9f201e05c95410afefcbee0ca570",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#db6f0b6c3d407022e0ec8527df9063589a33fc10",
     )
   })
 
@@ -469,15 +482,16 @@ describe("the repository style", () => {
     for (const path of ORG_DEFAULTS) expect(existsSync(join(root, path)), `${path} is an organisation default`).toBe(false)
   })
 
-  test("every install pin names the released version", () => {
+  test("every install pin names the package version's release tag", () => {
     const version = (JSON.parse(read("package.json")) as { readonly version: string }).version
+    const tag = releaseTag(version)
     let pins = 0
     for (const page of ["README.md", ...docsPages()]) {
-      for (const match of read(page).matchAll(/github:we-the-rebel-alliance\/specter-plugin#v(\d+\.\d+\.\d+)/gu)) {
+      for (const match of read(page).matchAll(/github:we-the-rebel-alliance\/specter-plugin#((?:beta-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/gu)) {
         pins += 1
-        expect(match[1], `${page} pins #v${match[1]}`).toBe(version)
+        expect(match[1], `${page} pins #${match[1]}`).toBe(tag)
       }
     }
-    expect(pins, "no page names the released version a consumer pins").toBeGreaterThan(0)
+    expect(pins, "no page names the release tag a consumer pins").toBeGreaterThan(0)
   })
 })

@@ -64,8 +64,12 @@ const industries = (value: unknown): string | undefined => {
 
 /** A company's id, as Specter writes it: letters, digits, `_` and `-`. */
 export const COMPANY_ID = /^[A-Za-z0-9_-]{4,64}$/
-/** A saved search's id: Specter's `searchId` is an integer, and anything else is 422 there. */
-export const SEARCH_ID = /^[0-9]{1,20}$/
+/** A saved search's id: a canonical decimal non-negative safe integer, matching the scope-suggest shape. */
+export const SEARCH_ID = /^(?:0|[1-9][0-9]{0,15})$/
+/** True when `value` is a canonical decimal safe-integer saved-search id, the same grammar suggest answers. */
+export function isSavedSearchId(value: string): boolean {
+  return SEARCH_ID.test(value) && Number.isSafeInteger(Number(value))
+}
 /** The product types that are a company search: Specter's reference spells it `company`, and `companies` is accepted. */
 export const COMPANY_PRODUCTS: ReadonlySet<string> = new Set(["company", "companies"])
 
@@ -100,12 +104,20 @@ export function companyOf(value: unknown): CompanyRecord | undefined {
  */
 export function companiesOf(data: unknown): CompanyRecord[] {
   if (!Array.isArray(data)) {
-    refuse("UNAVAILABLE", "Specter's saved-search results answer is not the array of companies its reference documents", "Try again; if it keeps happening, Specter's API has changed and the plugin needs an update.")
+    refuse(
+      "UNAVAILABLE",
+      "Specter's saved-search results answer is not the array of companies its reference documents",
+      "The outcome is uncertain: Specter may have charged for an answer this plugin could not read. Check the team's credit usage in Specter before starting a new paid read, and report this so the plugin can be updated.",
+    )
   }
   return data.map((item) => {
     const company = companyOf(item)
     if (company === undefined) {
-      refuse("UNAVAILABLE", "Specter's saved-search results held a company record this plugin does not recognise, so the page cannot be listed without losing it", "Try again; if it keeps happening, Specter's API has changed and the plugin needs an update.")
+      refuse(
+        "UNAVAILABLE",
+        "Specter's saved-search results held a company record this plugin does not recognise, so the page cannot be listed without losing it",
+        "The outcome is uncertain: Specter may have charged for an answer this plugin could not read. Check the team's credit usage in Specter before starting a new paid read, and report this so the plugin can be updated.",
+      )
     }
     return company
   })
@@ -120,8 +132,8 @@ export function searchesOf(data: unknown): SavedSearch[] {
   return list.flatMap((item): SavedSearch[] => {
     if (!record(item)) return []
     const raw = item["id"]
-    const id = typeof raw === "number" ? raw : typeof raw === "string" && SEARCH_ID.test(raw) ? Number(raw) : undefined
-    if (id === undefined || !Number.isSafeInteger(id) || id < 0) return []
+    const id = typeof raw === "number" ? raw : typeof raw === "string" && isSavedSearchId(raw) ? Number(raw) : undefined
+    if (id === undefined || !Number.isSafeInteger(id) || id < 0 || (typeof raw === "number" && !Number.isSafeInteger(raw))) return []
     return [
       {
         id,
