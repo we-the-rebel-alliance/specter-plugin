@@ -27,7 +27,7 @@ describe("the packed plugin", () => {
     const tarballs = [...new Bun.Glob("*.tgz").scanSync(packs)]
     expect(tarballs).toHaveLength(1)
     const tarball = join(packs, tarballs[0]!)
-    expect(tarballs[0]).toMatch(/^we-the-rebel-alliance-specter-plugin-0\.0\.0-beta\.3\.tgz$/)
+    expect(tarballs[0]).toMatch(/^we-the-rebel-alliance-specter-plugin-0\.0\.0-beta\.4\.tgz$/)
     const digest = createHash("sha256").update(readFileSync(tarball)).digest("hex")
     expect(digest).toMatch(/^[0-9a-f]{64}$/)
 
@@ -44,7 +44,7 @@ describe("the packed plugin", () => {
       dependencies?: unknown
     }
     expect(manifest.name).toBe("@we-the-rebel-alliance/specter-plugin")
-    expect(manifest.version).toBe("0.0.0-beta.3")
+    expect(manifest.version).toBe("0.0.0-beta.4")
     expect(manifest.exports["./server"]).toBe("./dist/index.js")
     expect(manifest.exports["./package.json"]).toBe("./package.json")
     expect(manifest.exports["./presentation.v1.json"]).toBe("./presentation.v1.json")

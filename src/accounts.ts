@@ -93,8 +93,7 @@ function sanitizeLabel(raw: unknown): string | undefined {
 /**
  * Validate `options.oauth` and return the OpenCode MCP `oauth` config (no env vars, no client_secret, no fixed port).
  *
- * Specter uses Dynamic Client Registration (DCR), and OpenCode 2.6.7 always sends a configured `client_id` even when
- * the service does not recognise it. Always pass only `redirectUri` to `openCodeOAuthConfig` so `client_id` is omitted.
+ * Forwards the full validated value (including `clientId` when provided) so the provider reads client metadata from the document.
  */
 export function resolveOAuthConfig(options: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
   const checked = oauthClientOptions(options)
@@ -103,7 +102,7 @@ export function resolveOAuthConfig(options: Readonly<Record<string, unknown>>): 
   }
   return checked.value === undefined
     ? {}
-    : (openCodeOAuthConfig({ redirectUri: checked.value.redirectUri }) as unknown as Readonly<Record<string, unknown>>)
+    : (openCodeOAuthConfig(checked.value) as unknown as Readonly<Record<string, unknown>>)
 }
 
 async function forEachWatchedEvent(
