@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { refusalOf } from "@we-the-rebel-alliance/plugin-contract/register"
 import { ProviderError, failureOf, keyAccepted } from "../../src/provider/errors.js"
 import type { ApiOutput } from "../../src/provider/request.js"
 
@@ -66,5 +67,12 @@ describe("Specter failures, as contract refusals", () => {
   test("a key whose credits are spent is still a valid key for the balance read", () => {
     expect(keyAccepted(failure(402, "OUT_OF_CREDITS"))).toBe(true)
     expect(keyAccepted(failure(401))).toBe(false)
+  })
+
+  test("retryAfterSec is preserved end-to-end through refusalOf", () => {
+    const rateLimited = failureOf(failure(429, "RATE_LIMITED", { rateLimit: { limit: 15, remaining: 0, resetSeconds: 42 } }))
+    expect(refusalOf(rateLimited)).toMatchObject({ code: "RATE_LIMITED", retryAfterSec: 42 })
+    const outOfCredits = failureOf(failure(402, "OUT_OF_CREDITS", { credits: { limit: 100, remaining: 0, resetSeconds: 1800 } }))
+    expect(refusalOf(outOfCredits)).toMatchObject({ code: "RATE_LIMITED", retryAfterSec: 1800 })
   })
 })

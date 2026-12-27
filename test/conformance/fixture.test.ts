@@ -17,7 +17,13 @@ interface Case {
 }
 
 const fixture = recordedFixture() as {
-  readonly accounts: { readonly aliases: readonly string[]; readonly required: { readonly method: string }; readonly unknown: { readonly account: string } }
+  readonly accounts: {
+    readonly aliases: readonly string[]
+    readonly required: { readonly method: string }
+    readonly unknown: { readonly account: string }
+    readonly ownerSwap?: { readonly method: string; readonly account: string; readonly previousOwner: string; readonly nextOwner: string; readonly code: string }
+    readonly isolation?: { readonly method: string; readonly first: string; readonly second: string; readonly isolated: boolean }
+  }
   readonly sources: { readonly "specter.saved": { readonly cases: readonly Case[]; readonly probe: { readonly answer: unknown }; readonly suggest: { readonly answer: unknown } } }
   readonly events: { readonly status: unknown }
   readonly namespace: string
@@ -103,5 +109,26 @@ describe("the recorded conformance fixture", () => {
   test("the status answer is the handler's", async () => {
     const handlers = inventedHandlers()
     await expect(handlers["status"]!.run({}, inventedCall("work"))).resolves.toEqual(fixture.events.status)
+  })
+
+  test("ownerSwap and isolation: swapping the team key refuses the old cursor and aliases stay isolated", async () => {
+    expect(fixture.accounts.ownerSwap).toMatchObject({ method: "events_list", account: "work", code: "CURSOR_INVALID" })
+    expect(fixture.accounts.isolation).toMatchObject({ method: "events_list", first: "work", second: "personal", isolated: true })
+
+    const read: Read = async (input) => {
+      const page = typeof input.query?.["page"] === "number" ? input.query["page"] : 0
+      const limit = typeof input.query?.["limit"] === "number" ? input.query["limit"] : 25
+      const slice = SAVED[SEARCHES.work].slice(page * limit, page * limit + limit)
+      return answer(slice, slice.length)
+    }
+    const input = { source: "saved", scope: { search: SEARCHES.work }, since: "2026-11-19T09:00:00.000Z" }
+    const issued = await listEvents(input, { open: async () => ({ read, owner: OWNER, keyTag: KEY_TAG }), now: FIXED_NOW, account: "work" })
+    const swappedTag = "fedcba9876543210"
+    await expect(
+      listEvents({ ...input, cursor: issued.cursor, since: undefined }, { open: async () => ({ read, owner: OWNER, keyTag: swappedTag }), now: FIXED_NOW, account: "work" }),
+    ).rejects.toMatchObject({ code: "CURSOR_INVALID" })
+    await expect(
+      listEvents({ ...input, cursor: issued.cursor, since: undefined }, { open: async () => ({ read, owner: OWNER, keyTag: KEY_TAG }), now: FIXED_NOW, account: "personal" }),
+    ).rejects.toMatchObject({ code: "CURSOR_INVALID" })
   })
 })

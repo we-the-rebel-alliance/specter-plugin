@@ -5,7 +5,6 @@ import { readdirSync, readFileSync } from "node:fs"
 import { request as httpRequest } from "node:http"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { parse as parseYaml } from "yaml"
 import { AUTHORIZATION_SERVER, FAKE_COMPANY, FAKE_SEARCHES, SPECTER_MCP_ORIGIN } from "./fake-specter.js"
 import { agentRules, cleanup, pluginState, rpc, session, sessionWithRules, specterServer, startHost, status, until, type Host } from "./harness.js"
 
@@ -133,7 +132,9 @@ describe("the plugin in a host", () => {
       const tools = await host.probe().tool.list()
       const own = tools.map((tool) => tool.id).filter((id) => id.startsWith("specter_")).sort()
       expect(own).toEqual([
+        "specter_accounts_add",
         "specter_accounts_list",
+        "specter_accounts_remove",
         "specter_events_list",
         "specter_get_company",
         "specter_list_saved_searches",
@@ -155,38 +156,12 @@ describe("the plugin in a host", () => {
     }
   }, 120_000)
 
-  test("registers every skills/*/SKILL.md in the real host", async () => {
+  test("keeps skills quiet while no account is connected in the real host", async () => {
     const host = await startHost()
     try {
       const { data } = await host.client.skill.list({ location: host.location })
-      const ours = data
-        .map((skill) => ({
-          id: String(skill.id),
-          name: String(skill.name),
-          path: String(skill.path),
-          description: String(skill.description),
-          content: String(skill.content),
-        }))
-        .filter((skill) => DISK_SKILLS.includes(skill.id))
-        .sort((left, right) => left.id.localeCompare(right.id))
-      expect(ours.map((skill) => skill.id)).toEqual(DISK_SKILLS)
-      for (const skill of ours) {
-        // The registered id, name, path, body and description are exactly what the file's YAML frontmatter says.
-        const text = readFileSync(skill.path, "utf8")
-        const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
-        expect(frontmatter, skill.id).not.toBeNull()
-        const parsed = parseYaml(frontmatter![1]!) as { name?: unknown; description?: unknown }
-        expect(typeof parsed.name, skill.id).toBe("string")
-        expect(skill.name, skill.id).toBe(parsed.name as string)
-        expect(skill.path, skill.id).toBe(join(REPO, "skills", skill.id, "SKILL.md"))
-        expect(skill.content, skill.id).toBe(text.slice(frontmatter![0].length).trim())
-        expect(skill.content.trim().length, skill.id).toBeGreaterThan(0)
-        // A block scalar's real text is compared here; the loader, not this test, refuses a bare marker.
-        expect(typeof parsed.description, skill.id).toBe("string")
-        const description = parsed.description as string
-        expect(description.trim(), skill.id).not.toBe("")
-        expect(skill.description, skill.id).toBe(description)
-      }
+      const ours = data.filter((skill) => DISK_SKILLS.includes(String(skill.id)))
+      expect(ours).toEqual([])
     } finally {
       await host.close()
     }
@@ -381,6 +356,9 @@ describe("the plugin in a host", () => {
         } else {
           expect(overRpc.ok, `${method} over RPC`).toBe(true)
         }
+      }
+      for (const [method, input] of Object.entries(ROUTES.positive)) {
+        const blocked = ROUTES.blocked?.[method]
         const overTool = await toolRun(host, toolSessionID, method, input)
         if (blocked !== undefined) {
           expect(overTool.ok, `${method} over the agent tool`).toBe(false)

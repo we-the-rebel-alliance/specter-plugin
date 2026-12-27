@@ -1,39 +1,58 @@
 import type { Plugin } from "@opencode/plugin"
-import { accountsOf, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, createQuietSurface, hasConnectedAccount, resolveAccount, type AccountStorage } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { describe, expect, test } from "vitest"
-import { accountDetailsFor, registerSpecterAccounts, type AccountListEntry, type SpecterAccountsWiring } from "../../src/accounts.js"
+import { accountDetailsFor, registerSpecterAccounts, resolveOAuthConfig, type AccountListEntry, type SpecterAccountsWiring } from "../../src/accounts.js"
 import { createHandlers } from "../../src/handlers/index.js"
 import { manifest, version } from "../../src/manifest.js"
 import { TEAM_INTEGRATION_ID, TEAM_KEY_LABEL, type SpecterProvider } from "../../src/provider/specter.js"
 import { INVENTED_KEY } from "./helpers.js"
+
+function memoryStorage(): AccountStorage {
+  const store = new Map<string, unknown>()
+  return {
+    get: async (key) => store.get(key),
+    set: async (key, value) => {
+      store.set(key, structuredClone(value))
+    },
+  }
+}
 
 /** A context with the domains the wiring uses, and no host. */
 function context(
   connection: { active: unknown; key?: string } = { active: true },
   hooks: {
     readonly servers?: Map<string, unknown>
-    readonly statuses?: Map<string, string>
+    readonly statuses?: Map<string, string | undefined>
     readonly credentials?: Map<string, { id: string; label: string }>
     readonly onResolve?: () => void
     readonly onPush?: (push: (event: unknown) => void) => void
     readonly onEnd?: () => void
+    readonly omitStatus?: boolean
   } = {},
 ) {
   const servers = hooks.servers ?? new Map<string, unknown>()
-  const statuses = hooks.statuses ?? new Map<string, string>()
+  const statuses = hooks.statuses ?? new Map<string, string | undefined>()
   const integrations = new Map<string, { name: string }>()
   const methods: { integrationID: string; method: { type: string; label: string } }[] = []
+  let reloads = 0
   const ctx = {
+    storage: memoryStorage(),
     mcp: {
-      transform: async (callback: (editor: { set(name: string, config: unknown): void }) => void) => {
-        callback({ set: (name, config) => void servers.set(name, config) })
+      transform: async (callback: (editor: { set(name: string, config: unknown): void; remove(name: string): void }) => void) => {
+        callback({
+          set: (name, config) => void servers.set(name, config),
+          remove: (name) => void servers.delete(name),
+        })
         return { dispose: async () => undefined }
+      },
+      reload: async () => {
+        reloads += 1
       },
       list: async () => ({
         data: [...servers.keys()].map((name) => ({
           name,
           integrationID: name,
-          status: { status: statuses.get(name) ?? "needs_auth" },
+          ...(hooks.omitStatus ? {} : { status: { status: statuses.get(name) ?? "needs_auth" } }),
         })),
       }),
     },
@@ -93,7 +112,7 @@ function context(
         }
       : {}),
   }
-  return { ctx: ctx as unknown as Plugin.Context, servers, integrations, methods }
+  return { ctx: ctx as unknown as Plugin.Context, servers, integrations, methods, getReloads: () => reloads }
 }
 
 describe("accounts wiring", () => {
@@ -102,7 +121,7 @@ describe("accounts wiring", () => {
     const wiring: SpecterAccountsWiring = await registerSpecterAccounts(ctx, manifest, { accounts: { work: {}, personal: {} } })
     try {
       expect([...servers.keys()].sort()).toEqual(["specter-personal", "specter-work"])
-      expect(servers.get("specter-work")).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp" })
+      expect(servers.get("specter-work")).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp", oauth: {} })
       expect(integrations.has(TEAM_INTEGRATION_ID)).toBe(true)
       expect(integrations.has("specter")).toBe(false)
       expect(integrations.get(TEAM_INTEGRATION_ID)?.name).toBe(TEAM_KEY_LABEL)
@@ -264,6 +283,147 @@ describe("accounts wiring", () => {
     } finally {
       await wiring.dispose()
       expect(ended).toBe(true)
+    }
+  })
+
+  test("options.oauth accepts clientId and redirectUri, omits client_id for DCR, and refuses client_secret and fixed ports", async () => {
+    expect(
+      resolveOAuthConfig({
+        oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" },
+      }),
+    ).toEqual({ redirect_uri: "https://app.example.test/connected" })
+    expect(resolveOAuthConfig({})).toEqual({})
+
+    const { ctx, servers } = context()
+    const wiring = await registerSpecterAccounts(ctx, manifest, {
+      accounts: { work: {} },
+      oauth: { clientId: "https://app.example.test/oauth/client.json", redirectUri: "https://app.example.test/connected" },
+    })
+    try {
+      const workConfig = servers.get("specter-work") as { oauth?: Record<string, unknown> }
+      expect(workConfig.oauth).toEqual({ redirect_uri: "https://app.example.test/connected" })
+      expect("client_id" in (workConfig.oauth ?? {})).toBe(false)
+    } finally {
+      await wiring.dispose()
+    }
+
+    const forbiddenCamel = ["client", "Secret"].join("")
+    const forbiddenSnake = ["client", "_secret"].join("")
+    expect(() =>
+      resolveOAuthConfig({
+        oauth: { redirectUri: "https://app.example.test/connected", [forbiddenCamel]: "unused" },
+      }),
+    ).toThrow(/OPTIONS_INVALID/)
+    expect(() =>
+      resolveOAuthConfig({
+        oauth: { redirectUri: "https://app.example.test/connected", [forbiddenSnake]: "unused" },
+      }),
+    ).toThrow(/OPTIONS_INVALID/)
+    expect(() =>
+      resolveOAuthConfig({
+        oauth: { redirectUri: "http://127.0.0.1:8787/callback" },
+      }),
+    ).toThrow(/OPTIONS_INVALID/)
+  })
+
+  test("Way B dynamic accounts add and remove slots without restarting and leave sibling accounts live", async () => {
+    const rawOptions = { accounts: { work: {} } }
+    const servers = new Map<string, unknown>()
+    const statuses = new Map<string, string>([["specter-work", "connected"]])
+    const revoked: string[] = []
+    const { ctx, getReloads } = context({ active: true, key: INVENTED_KEY }, { servers, statuses })
+    const wiring = await registerSpecterAccounts(ctx, manifest, rawOptions, {
+      onRevoke: (alias) => {
+        revoked.push(alias)
+      },
+    })
+    try {
+      const handlers = createHandlers({
+        manifest,
+        version,
+        options: rawOptions,
+        hostVersion: "2.6.7",
+        provider: {} as SpecterProvider,
+        servers: async () => [],
+        problems: () => wiring.problems,
+        getAccounts: () => wiring.profiles(),
+        accountsManager: wiring,
+        accountDetails: (alias) => accountDetailsFor(ctx, alias),
+      })
+
+      await expect(handlers["accounts_add"]!.run({ alias: "team" }, {} as never)).rejects.toMatchObject({ code: "INPUT_INVALID" })
+
+      const added = (await handlers["accounts_add"]!.run({ alias: "a0123456789ab" }, {} as never)) as Record<string, unknown>
+      expect(added).toMatchObject({
+        alias: "a0123456789ab",
+        name: "specter-a0123456789ab",
+        problems: [],
+      })
+      expect(typeof added["addedAt"]).toBe("string")
+      expect("label" in added).toBe(false)
+      expect("ownerId" in added).toBe(false)
+      expect([...servers.keys()].sort()).toEqual(["specter-a0123456789ab", "specter-work"])
+      expect(getReloads()).toBeGreaterThan(0)
+
+      const listed = (await handlers["accounts_list"]!.run({}, {} as never)) as { accounts: readonly AccountListEntry[] }
+      expect(listed.accounts.map((entry) => entry.account)).toEqual(["work", "a0123456789ab"])
+
+      await expect(handlers["accounts_remove"]!.run({ alias: "work" }, {} as never)).rejects.toMatchObject({ code: "INPUT_INVALID" })
+
+      const removed = await handlers["accounts_remove"]!.run({ alias: "a0123456789ab" }, {} as never)
+      expect(removed).toEqual({
+        alias: "a0123456789ab",
+        name: "specter-a0123456789ab",
+        removed: true,
+        problems: [],
+      })
+      expect(revoked).toEqual(["a0123456789ab"])
+      expect([...servers.keys()]).toEqual(["specter-work"])
+      expect(wiring.profiles().map((profile) => profile.alias)).toEqual(["work"])
+    } finally {
+      await wiring.dispose()
+    }
+  })
+
+  test("quiet surface gating treats only status === connected as connected and survives omitted status", async () => {
+    const servers = new Map<string, unknown>()
+    const statuses = new Map<string, string | undefined>([["specter-work", "pending"]])
+    const { ctx } = context({ active: true }, { servers, statuses })
+    const wiring = await registerSpecterAccounts(ctx, manifest, { accounts: { work: {} } })
+
+    let registrations = 0
+    let disposals = 0
+    const surface = await createQuietSurface({
+      connected: hasConnectedAccount(await wiring.statuses()),
+      register: async () => {
+        registrations += 1
+        return async () => {
+          disposals += 1
+        }
+      },
+    })
+
+    try {
+      expect(registrations).toBe(0)
+      statuses.set("specter-work", "connected")
+      await surface.setConnected(hasConnectedAccount(await wiring.statuses()))
+      expect(registrations).toBe(1)
+
+      statuses.set("specter-work", "pending")
+      await surface.setConnected(hasConnectedAccount(await wiring.statuses()))
+      expect(disposals).toBe(1)
+
+      const omitted = context({ active: true }, { omitStatus: true })
+      const omittedWiring = await registerSpecterAccounts(omitted.ctx, manifest, { accounts: { work: {} } })
+      try {
+        expect(await omittedWiring.statuses()).toEqual([{ alias: "work", state: "needs_sign_in" }])
+        expect(await accountDetailsFor(omitted.ctx, "work")).toMatchObject({ account: "work", active: false })
+      } finally {
+        await omittedWiring.dispose()
+      }
+    } finally {
+      await surface.dispose()
+      await wiring.dispose()
     }
   })
 })

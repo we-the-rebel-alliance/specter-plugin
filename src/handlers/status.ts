@@ -23,6 +23,8 @@ function signalOf(name: string, server: ServerView | undefined): AccountSignal {
       return { state: "error", reason: "The Specter MCP server is disabled in OpenCode." }
     case "failed":
       return { state: "error", reason: server.error ?? "OpenCode could not reach the Specter MCP server." }
+    default:
+      return { state: "error", reason: "OpenCode reported an unknown MCP server state." }
   }
 }
 
@@ -48,26 +50,29 @@ export function createStatusHandler(deps: HandlerDeps) {
         problems.push(serverProblem)
       }
       const plan = accountsOf(deps.manifest, deps.options)
-      const accounts: readonly AccountStatus[] = plan.ok
-        ? accountStatuses(
-            plan.value.accounts,
-            Object.fromEntries(
-              plan.value.accounts.map((profile) => {
-                if (profile.alias === "team") {
-                  return [profile.alias, { state: "error" as const, reason: 'Account alias "team" is reserved for the Specter team API key integration.' }]
-                }
-                const name = accountName(deps.manifest.plugin.name, profile.alias)
-                return [profile.alias, serverProblem === undefined ? signalOf(name, servers.find((server) => server.name === name)) : { state: "error" as const, reason: serverProblem }]
-              }),
-            ),
-          )
-        : []
+      const profiles = deps.getAccounts?.() ?? (plan.ok ? plan.value.accounts : [])
+      const accounts: readonly AccountStatus[] =
+        plan.ok || deps.getAccounts !== undefined
+          ? accountStatuses(
+              profiles,
+              Object.fromEntries(
+                profiles.map((profile) => {
+                  if (profile.alias === "team") {
+                    return [profile.alias, { state: "error" as const, reason: 'Account alias "team" is reserved for the Specter team API key integration.' }]
+                  }
+                  const name = accountName(deps.manifest.plugin.name, profile.alias)
+                  return [profile.alias, serverProblem === undefined ? signalOf(name, servers.find((server) => server.name === name)) : { state: "error" as const, reason: serverProblem }]
+                }),
+              ),
+            )
+          : []
       if (!plan.ok) problems.push(...plan.problems.map((problem) => line(`OPTIONS_INVALID: ${problem}`)))
       else if (plan.value.accounts.some((profile) => profile.alias === "team")) {
         problems.push(line('OPTIONS_INVALID: account alias "team" is reserved because "specter-team" is the Specter team API key integration.'))
       }
       const connecting = accounts.filter((entry) => entry.reason === "the server is still connecting")
       problems.push(...connecting.map((entry) => `${entry.alias}: the server is still connecting. Ask again in a few seconds.`))
+      if (serverProblem === undefined) await deps.onStatuses?.(accounts)
       telemetry.record(
         accounts.filter((entry) => !connecting.includes(entry)),
         {

@@ -64,7 +64,7 @@ const deps = (provider: SpecterProvider = fakeProvider(), servers: () => Promise
 describe("the handler table", () => {
   test("declares exactly the manifest's methods", () => {
     const handlers = createHandlers(deps())
-    expect(Object.keys(handlers).sort()).toEqual(["accounts_list", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
+    expect(Object.keys(handlers).sort()).toEqual(["accounts_add", "accounts_list", "accounts_remove", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
   })
 
   test("keeps every tool description single-line within 300 characters and the namespace within 400", () => {
