@@ -1,6 +1,6 @@
 // The plugin's only entry: one `Plugin.define` and one `register` call. `assertHost` refuses only a missing required host
 // API and reports an untested release in status; the accounts module wires Way B dynamic Specter MCP servers per alias
-// (`options.oauth` passed with only `redirectUri` for DCR) and the team-key integration; the handlers are wired through
+// (`options.oauth` forwards `clientId` and `redirectUri` when configured) and the team-key integration; the handlers are wired through
 // the contract's doors; the skills stay quiet until an account is strictly `connected`.
 import { Plugin } from "@opencode/plugin"
 import { createQuietSurface, hasConnectedAccount, type QuietSurface } from "@we-the-rebel-alliance/plugin-contract/accounts"

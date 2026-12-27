@@ -129,7 +129,7 @@
         "oauth": {
           "type": "object",
           "title": "OAuth client",
-          "description": "Optional OAuth return address and client ID metadata document URL supplied by the host. Specter uses dynamic client registration, so only redirectUri is sent to OpenCode.",
+          "description": "Optional OAuth return address and client ID metadata document URL supplied by the host. When clientId is configured, both client_id and redirect_uri are sent to OpenCode.",
           "additionalProperties": false,
           "properties": {
             "clientId": {
@@ -137,7 +137,7 @@
               "minLength": 1,
               "format": "uri",
               "title": "Client ID",
-              "description": "HTTPS Client ID Metadata Document URL (<app>/oauth/client.json). Accepted for host uniformity; Specter uses dynamic registration and omits client_id."
+              "description": "HTTPS Client ID Metadata Document URL (<app>/oauth/client.json). Forwarded to OpenCode as client_id when configured, and omitted otherwise."
             },
             "redirectUri": {
               "type": "string",
