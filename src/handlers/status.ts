@@ -18,7 +18,7 @@ function signalOf(name: string, server: ServerView | undefined): AccountSignal {
     case "needs_auth":
       return { state: "needs_sign_in" }
     case "pending":
-      return { state: "error", reason: "OpenCode is still connecting to Specter." }
+      return { state: "error", reason: "the server is still connecting" }
     case "disabled":
       return { state: "error", reason: "The Specter MCP server is disabled in OpenCode." }
     case "failed":
@@ -66,10 +66,15 @@ export function createStatusHandler(deps: HandlerDeps) {
       else if (plan.value.accounts.some((profile) => profile.alias === "team")) {
         problems.push(line('OPTIONS_INVALID: account alias "team" is reserved because "specter-team" is the Specter team API key integration.'))
       }
-      telemetry.record(accounts, {
-        traceparent: call.traceparent,
-        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
-      })
+      const connecting = accounts.filter((entry) => entry.reason === "the server is still connecting")
+      problems.push(...connecting.map((entry) => `${entry.alias}: the server is still connecting. Ask again in a few seconds.`))
+      telemetry.record(
+        accounts.filter((entry) => !connecting.includes(entry)),
+        {
+          traceparent: call.traceparent,
+          ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+        },
+      )
 
       // An unreadable agent list is unknown, never zero: `statusAnswer` adds the failed result as a problem, and its
       // list stays empty rather than a zero the handler did not read.

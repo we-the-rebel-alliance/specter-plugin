@@ -434,7 +434,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.0-beta")
+    expect(pkg.version).toBe("0.0.0-beta.1")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
@@ -442,13 +442,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#db6f0b6c3d407022e0ec8527df9063589a33fc10",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#e6eb2d0715665d27fbe5f921171c5de224d2c3bd",
     )
   })
 

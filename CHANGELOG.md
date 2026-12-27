@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.1 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.2, commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`.
+- Sign-in instructions note alternative settings for apps without `/mcps`.
+- `status` reports a server that is still connecting as such and writes no account event for it.
+
 ## 0.0.0-beta (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
