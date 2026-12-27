@@ -5,6 +5,7 @@ import {
   companiesOf,
   companyOf,
   companyView,
+  isSavedSearchId,
   resolvedOf,
   savedSearchOption,
   searchesOf,
@@ -30,10 +31,12 @@ describe("company records", () => {
     expect(() => companiesOf([COMPANIES.hedgehog, { organization_name: "No id" }])).toThrow(/does not recognise/)
   })
 
-  test("the saved-search list keeps an array or an items object, and only integer ids", () => {
+  test("the saved-search list keeps an array or an items object, and only canonical safe-integer ids", () => {
     expect(searchesOf(SEARCH_LIST).map((search) => search.id)).toEqual([5432, 7788, 9012])
     expect(searchesOf({ items: SEARCH_LIST })).toHaveLength(3)
     expect(searchesOf([{ id: "not-a-number" }, { id: 12.5 }])).toEqual([])
+    expect(searchesOf([{ id: "05432" }, { id: "9007199254740992" }, { id: "99999999999999999999" }, { id: 9007199254740992 }])).toEqual([])
+    expect(searchesOf([{ id: "0" }, { id: "9007199254740991" }]).map((search) => search.id)).toEqual([0, 9007199254740991])
     expect(() => searchesOf("nope")).toThrow(/UNAVAILABLE/)
   })
 
@@ -53,10 +56,16 @@ describe("company records", () => {
     expect(() => resolvedOf({}, ["hedgehog.example"])).toThrow(/not the array/)
   })
 
-  test("the id patterns are the reference's", () => {
+  test("company and saved-search id grammars match the records and suggest", () => {
     expect(COMPANY_ID.test("hedgehog-co")).toBe(true)
     expect(COMPANY_ID.test("a b")).toBe(false)
-    expect(SEARCH_ID.test("5432")).toBe(true)
+    for (const valid of ["0", "5432", "9007199254740991"]) {
+      expect(SEARCH_ID.test(valid), valid).toBe(true)
+      expect(isSavedSearchId(valid), valid).toBe(true)
+    }
+    for (const invalid of ["-1", "05432", "5432.0", "9007199254740992", "99999999999999999999", ""]) {
+      expect(isSavedSearchId(invalid), invalid).toBe(false)
+    }
     expect(SEARCH_ID.test("-1")).toBe(false)
   })
 })

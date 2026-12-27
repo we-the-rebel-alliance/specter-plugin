@@ -7,52 +7,62 @@ OpenCode for something only Specter knows:
 Which companies did we add to the saved search "Portfolio watch" last week?
 ```
 
-The agent loads the `specter` skill for the reads, and `specter-write` before a call that spends credits.
+The agent loads the `specter` skill for the reads, and `specter-write` before a paid call that may spend credits.
 
 ## The plugin's tools
 
 | Tool | What it does | Cost |
 | --- | --- | --- |
-| `specter_status` | The plugin's state, its host range and each alias. | Free |
-| `specter_accounts_list` | Every configured account alias with its server and active state. | Free |
-| `specter_probe` | The team key's owner, as its fingerprint, and nothing it reads. | Free |
-| `specter_events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | 1 credit per company returned |
-| `specter_search_companies` | Resolve 1 to 50 domains to Specter company IDs, at most five matches a domain. | Free |
-| `specter_get_company` | One company's profile by its Specter ID. | 1 credit per result returned |
-| `specter_list_saved_searches` | The saved company searches shared with the API, as `{ id, label }`. | Free |
-| `specter_saved_search_results` | One saved company search's matches, a page at a time. | 1 credit per result returned |
+| `tools.specter.status` | The plugin's state, its host range and each alias. | Free |
+| `tools.specter.accounts_list` | Every configured account alias with its server and active state. | Free |
+| `tools.specter.probe` | The team key's static unverified owner label, and nothing it reads. | Free |
+| `tools.specter.events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | Asks fresh with an unknown-price credit bound (up to 30 credits per call); hosted paths refuse without USD proof. Gap pages are uncharged |
+| `tools.specter.search_companies` | Resolve 1 to 50 domains to Specter company IDs, at most five matches a domain. | Free |
+| `tools.specter.get_company` | One company's profile by its Specter ID. | Asks fresh with an unknown-price credit bound (1 credit when it returns a profile); hosted paths refuse without USD proof |
+| `tools.specter.list_saved_searches` | The saved company searches shared with the API, as `{ id, label }`. | Free |
+| `tools.specter.saved_search_results` | One saved company search's matches, a page at a time. | Asks fresh with an unknown-price credit bound (1 credit per result, bounded by `limit`); hosted paths refuse without USD proof |
 
 In Code Mode every one of them is `tools.specter.<method>`, for example `await tools.specter.status()`.
 
 ## Reads, and the credits they spend
 
-`get_company`, `saved_search_results` and `events_list` spend the team's credits, so the manifest gives them
-`effect: ask`: they ask before running at every access level, and a refusal is `PERMISSION_DENIED`. `options.access`
-sets the ceiling for the rest:
+`get_company`, `saved_search_results` and `events_list` can spend the team's credits, so the manifest gives them
+`effect: ask`: they ask freshly before running at every access level, and a declined ask is `PERMISSION_DENIED`. On
+stock OpenCode, they run after approval with an unknown-price credit bound (`price unknown: unit credits, limit
+<credits>`). On a hosted path without independently verified finite USD proof (or over a configured credit ceiling),
+they refuse with `BUDGET_EXCEEDED` before any provider request. No dollar price is invented. `options.access` sets the
+ceiling for the rest:
 
-| `access` | Free reads | Credit-spending reads | Specter's MCP tools (write) |
-| --- | --- | --- | --- |
-| `all` (default) | run | ask | run |
-| `ask-changes` | run | ask | ask |
-| `read-only` | run | ask | denied |
+| `access` | Free reads | Paid reads |
+| --- | --- | --- |
+| `all` (default) | run | ask fresh, then run on stock OpenCode (hosted paths refuse without USD proof) |
+| `ask-changes` | run | ask fresh, then run on stock OpenCode (hosted paths refuse without USD proof) |
+| `read-only` | run | ask fresh, then run on stock OpenCode (hosted paths refuse without USD proof) |
 
 The last matching rule wins, so an agent's own stricter rules and your saved approvals still win.
 [Configuration](../configuration.md) has every option.
 
 ## Specter's own tools
 
-Specter's MCP tools are passed through and appear under the same `specter` namespace, one server per alias. Their
-catalogue is not recorded in this repository yet, so the manifest declares `mcp:*` as `write`: a tool the plugin has not
-classified is treated like a change, never widened to a read, and follows the change column above.
+Specter's MCP server is registered once per alias and signed in through OpenCode. Its tools are not declared in the
+manifest, so every call asks freshly (even under `allow *`) and `read-only` refuses them. Treat every one of them as a
+possible change or deletion that may spend team credits past the daily free allowance (100 calls per person per day);
+use the plugin's own tools above for company and saved-search data.
 
 ## The saved-search feed
 
-`events_list` reads `specter.saved`: the companies Specter added to one saved company search since a cursor. The scope
-is the search's id, which the free saved-search list shows. A cursor older than Specter's 60-day window answers one
-`gap` and restarts at the earliest readable line.
+`events_list` reads `specter.saved`: the companies Specter added to one saved company search since a cursor. The source
+is personal and category `work`, and its one scope key, `search`, must be exactly one canonical decimal safe-integer
+saved-search id string from the free saved-search list; a missing, empty, list, non-canonical or out-of-range id is
+`INPUT_INVALID`. A cursor is bound to the alias, search and team key's non-secret binding tag; one older than Specter's
+60-day window answers one uncharged `gap` page, with zero credits in its cost, and restarts at the earliest readable
+line. On stock OpenCode, a billable page runs after the fresh forced question with an unknown-price credit bound; on a
+hosted path without independently verified USD proof, it refuses before dispatch with `BUDGET_EXCEEDED`. The source
+advertises no signal: it is pull only.
 
 ```js
 // State: { cursor?: string }
+// On stock OpenCode a billable page asks freshly before running; hosted paths refuse with BUDGET_EXCEEDED without USD proof.
 const page = await tools.specter.events_list({
   account: "work",
   scope: { search: "5432" },

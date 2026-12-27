@@ -1,4 +1,4 @@
-// The built plugin in an embedded OpenCode 2.6.4 host, against the loopback fake. Nothing leaves the machine: close()
+// The built plugin in an embedded OpenCode 2.6.7 host, against the loopback fake. Nothing leaves the machine: close()
 // fails the test if the host tried.
 import { afterAll, describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
@@ -21,6 +21,11 @@ const DISK_SKILLS = readdirSync(join(REPO, "skills"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort()
+const ROUTES = JSON.parse(readFileSync(join(REPO, "fixtures", "routes.json"), "utf8")) as {
+  readonly positive: Readonly<Record<string, Record<string, unknown>>>
+  readonly blocked?: Readonly<Record<string, string>>
+  readonly negative: Readonly<Record<string, readonly { readonly input: Record<string, unknown>; readonly code: string; readonly rpcCode?: string }[]>>
+}
 
 let calls = 0
 
@@ -40,17 +45,19 @@ async function toolRun(host: Host, sessionID: string, method: string, input: Rec
     )
     .finally(() => (settled = true))
   let asked: string | undefined
+  let askedRequest: Record<string, unknown> | undefined
   while (!settled) {
     const pending = await host.client.permission.list({ sessionID })
     const request = pending.find((item) => item.action === `specter.${method}`)
     if (request) {
       asked = request.action
+      askedRequest = request as unknown as Record<string, unknown>
       await host.client.permission.reply({ sessionID, requestID: request.id, decision })
       break
     }
     await Promise.race([result, Bun.sleep(25)])
   }
-  return { asked, ...(await result) }
+  return { asked, askedRequest, ...(await result) }
 }
 
 /** A GET over plain HTTP, outside the fetch router, which allows no loopback but the fake and follows no redirect. */
@@ -86,7 +93,7 @@ describe("the plugin in a host", () => {
       if (!answer.ok) return
       expect(answer.output).toMatchObject({
         name: "specter",
-        host: { version: "2.6.4", range: ">=2.5.1 <2.7.0", tested: ["2.6.4", "2.5.1"] },
+        host: { version: "2.6.7", range: "2.6.7", tested: [] },
         state: "needs_sign_in",
         accounts: [
           { alias: "work", state: "needs_sign_in" },
@@ -95,10 +102,9 @@ describe("the plugin in a host", () => {
         unguardedAgents: [],
         nextStep: "Sign in to the account that needs it, then read status again.",
       })
-      // The rules are generated per alias: the pass-through tools are changes, the credit-spending reads ask.
+      // The rules are generated per alias for the plugin's own methods, and paid reads ask.
       const rules = (await agentRules(host)).get("build") ?? []
-      expect(rules).toContainEqual({ action: "specter-work_*", resource: "*", effect: "allow" })
-      expect(rules).toContainEqual({ action: "specter-personal_*", resource: "*", effect: "allow" })
+      expect(rules.some((rule) => rule.action === "specter-work_*" || rule.action === "specter-personal_*")).toBe(false)
       expect(rules).toContainEqual({ action: "specter.get_company", resource: "*", effect: "ask" })
       expect(rules).toContainEqual({ action: "specter.list_saved_searches", resource: "*", effect: "allow" })
       // Status makes no upstream call.
@@ -186,7 +192,7 @@ describe("the plugin in a host", () => {
     }
   }, 120_000)
 
-  test("its own tools read Specter with the team key, spend credits, and never leak the key", async () => {
+  test("its own tools read Specter with the team key, block paid reads, and never leak the key", async () => {
     const host = await startHost({ options: { access: "all", accounts: { work: {}, personal: {} } } })
     try {
       host.fake.keys.add(TEAM_KEY)
@@ -200,31 +206,63 @@ describe("the plugin in a host", () => {
       const resolved = await toolRun(host, sessionID, "search_companies", { domains: [FAKE_COMPANY.website.domain] })
       expect(resolved.ok && (resolved.value.output as { resolved: { matches: { id: string }[] }[] }).resolved[0]!.matches[0]!.id).toBe(FAKE_COMPANY.id)
 
-      // Credit-spending reads ask at every level, including all.
+      // Credit-spending reads ask freshly at every level, including all, with the contract's required unknown-price
+      // credit disclosure, then run on stock OpenCode with no USD claim and no saved answer.
       const charged = await toolRun(host, sessionID, "get_company", { id: FAKE_COMPANY.id })
       expect(charged.asked).toBe("specter.get_company")
-      expect(charged.ok && (charged.value.output as { cost: { credits: number } }).cost.credits).toBe(1)
+      expect(charged.ok).toBe(true)
+      expect(charged.ok && (charged.value.output as { company: { id: string }; cost: { credits: number } })).toMatchObject({
+        company: { id: FAKE_COMPANY.id },
+        cost: { credits: 1 },
+      })
+      expect(charged.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 1" } } })
+      expect(charged.askedRequest).not.toHaveProperty("save")
       const results = await toolRun(host, sessionID, "saved_search_results", { searchId: "5432" })
       expect(results.asked).toBe("specter.saved_search_results")
-      expect(results.ok && (results.value.output as { companies: unknown[] }).companies).toHaveLength(1)
+      expect(results.ok).toBe(true)
+      expect(results.ok && (results.value.output as { cost: { credits: number }; companies: { id: string }[] })).toMatchObject({
+        cost: { credits: 1 },
+        companies: [{ id: FAKE_COMPANY.id }],
+      })
+      expect(results.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 25" } } })
+      expect(results.askedRequest).not.toHaveProperty("save")
 
-      // The feed, for one account: its page names that account, and its probe names the key's fingerprint.
-      const since = new Date(Date.now() - 3_600_000).toISOString()
+      // A billable page also asks freshly with its unknown-price credit bound and returns the provider's measured cost.
+      const billable = await toolRun(host, sessionID, "events_list", { account: "work", scope: { search: "5432" }, since: "2026-12-01T00:00:00.000Z", limit: 100 })
+      expect(billable.asked).toBe("specter.events_list")
+      expect(billable.ok).toBe(true)
+      expect(billable.ok && (billable.value.output as { cost: { units: { per: string; count: number }[] } }).cost).toEqual({ units: [{ per: "company", count: 1 }] })
+      expect(billable.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 25" } } })
+      expect(billable.askedRequest).not.toHaveProperty("save")
+
+      // An expired cursor answers its uncharged gap page without a provider request; its probe names the unverified key owner.
+      const since = "2020-01-01T00:00:00.000Z"
       const page = await toolRun(host, sessionID, "events_list", { account: "work", scope: { search: "5432" }, since })
       expect(page.asked).toBe("specter.events_list")
-      const output = page.ok ? (page.value.output as { account: string; events: { external_id: string }[]; cursor: string; plugin: string; scope: Record<string, string> }) : undefined
+      const output = page.ok
+        ? (page.value.output as {
+            account: string
+            events: { external_id: string }[]
+            cursor: string
+            plugin: string
+            scope: Record<string, string>
+            gap: { reason: string; since: string }
+            cost: { units: { per: string; count: number }[] }
+          })
+        : undefined
       expect(output?.account).toBe("work")
-      expect(output?.events.map((event) => event.external_id)).toEqual([`company:${FAKE_COMPANY.id}`])
+      expect(output?.events).toEqual([])
+      expect(output?.gap).toEqual({ reason: "expired", since: "2020-01-01T00:00:00.000Z" })
+      expect(output?.cost).toEqual({ units: [{ per: "company", count: 0 }] })
       expect(output?.cursor).toEqual(expect.any(String))
       expect(output?.plugin).toBe("@we-the-rebel-alliance/specter-plugin")
       expect(output?.scope).toEqual({ search: "5432" })
       const probe = await rpc(host, "probe", { account: "work" }, sessionID)
-      expect(probe.ok && (probe.output as { owner: { id: string } }).owner.id).toMatch(/^specter:key:[0-9a-f]{16}$/)
+      expect(probe.ok && (probe.output as { owner: unknown }).owner).toEqual({ id: "unverified:specter-team-key", label: "Specter team API key", verified: false })
       expect(probe.ok && (probe.output as { account: string }).account).toBe("work")
 
-      // The same page over the RPC door. Its output schema carries pattern keywords, which OpenCode 2.6.4 refuses
-      // when the schema is untrusted; plugin-contract v0.4.3 marks it trusted, so the answer encodes. At v0.4.0 this
-      // call failed with rpc.invalid_output.
+      // The same uncharged gap page over the RPC door. Its output schema carries pattern keywords, which the host refuses
+      // when the schema is untrusted; plugin-contract marks it trusted, so the answer encodes.
       const rpcSessionID = await sessionWithRules(host, [{ action: "specter.events_list", resource: "*", effect: "allow" }])
       const overRpc = await rpc(host, "events_list", { account: "work", scope: { search: "5432" }, since }, rpcSessionID)
       expect(overRpc.ok, overRpc.ok ? "" : `${overRpc.code}: ${overRpc.message}`).toBe(true)
@@ -236,9 +274,11 @@ describe("the plugin in a host", () => {
           readonly plugin: string
           readonly scope: Record<string, string>
           readonly trust: string
+          readonly gap: { readonly reason: string; readonly since: string }
         }
         expect(rpcPage.account).toBe("work")
-        expect(rpcPage.events.map((event) => event.external_id)).toEqual([`company:${FAKE_COMPANY.id}`])
+        expect(rpcPage.events).toEqual([])
+        expect(rpcPage.gap).toEqual({ reason: "expired", since: "2020-01-01T00:00:00.000Z" })
         expect(rpcPage.cursor).toEqual(expect.any(String))
         expect(rpcPage.plugin).toBe("@we-the-rebel-alliance/specter-plugin")
         expect(rpcPage.scope).toEqual({ search: "5432" })
@@ -250,12 +290,14 @@ describe("the plugin in a host", () => {
       expect(rest.every((request) => request.apiKey && !request.bearer)).toBe(true)
       expect(rest.map((request) => `${request.method} ${request.path}`)).toContain("GET /api/v1/searches")
       expect(rest.map((request) => `${request.method} ${request.path}`)).toContain("GET /api/v1/searches/companies/5432/results")
-      expect(JSON.stringify([listed, resolved, charged, results, page, probe, overRpc])).not.toContain(TEAM_KEY)
-      // A cursor from work is refused under personal.
+      expect(rest.map((request) => `${request.method} ${request.path}`)).toContain(`GET /api/v1/companies/${FAKE_COMPANY.id}`)
+      expect(JSON.stringify([listed, resolved, charged, results, billable, page, probe, overRpc])).not.toContain(TEAM_KEY)
+      // A cursor from work is refused under personal, before any provider request.
+      const resultsBefore = rest.filter((request) => request.path === "/api/v1/searches/companies/5432/results").length
       const crossed = await toolRun(host, sessionID, "events_list", { account: "personal", scope: { search: "5432" }, cursor: output!.cursor })
       expect(crossed.ok).toBe(false)
       expect(!crossed.ok && crossed.error).toMatch(/CURSOR_INVALID/)
-      expect(host.fake.requests.some((request) => request.path === "/api/v1/searches/companies/5432/results")).toBe(true)
+      expect(host.fake.requests.filter((request) => request.path === "/api/v1/searches/companies/5432/results").length).toBe(resultsBefore)
     } finally {
       await host.close()
     }
@@ -297,26 +339,108 @@ describe("the plugin in a host", () => {
         .filter((id) => id.startsWith("specter-work_"))
         .sort()
       expect(vendorTools).toEqual(["specter-work_fake_other_tool", "specter-work_fake_read_tool"])
-      // OpenCode 2.6.4 probes `server/discover` first when the server declares no protocol, and the 401 is the challenge
-      // that starts the sign-in. The real host also sends one legacy `initialize` after that 401; standard §8 item 4 says
-      // no `initialize` follows. That is a host/standard discrepancy, recorded in the PR, not a plugin behaviour. The
-      // 401-final rule itself is proved against the contract's own harness in test/unit/mcp-probe.test.ts, so this host
-      // test asserts what the host must do: discover first, no unauthenticated `tools/list`, and a listing only with the
-      // bearer.
+      // OpenCode 2.6.7 probes `server/discover` first when the server declares no protocol, and the 401 is the challenge
+      // that starts the sign-in. The host may send one legacy `initialize` fallback after that 401; standard §8 item 4
+      // says no `initialize` follows. That is a host/standard discrepancy, not a plugin behaviour. The 401-final rule
+      // itself is proved against the contract's own harness in test/unit/mcp-probe.test.ts, so this host test asserts
+      // what the host must do: discover first, no unauthenticated `tools/list`, and a listing only with the bearer.
       const requests = host.fake.requests.filter((request) => request.rpc !== undefined)
       const unauthenticated = requests.filter((request) => !request.bearer).map((request) => request.rpc)
       expect(unauthenticated[0]).toBe("server/discover")
-      // The real 2.5.1 host sends one legacy initialize after that 401; standard §8 item 4 says it should not. This is
-      // the host's known fallback, not a contract behaviour; the 401-final rule is proved against the contract's own
-      // harness in test/unit/mcp-probe.test.ts.
+      // The host's known legacy initialize fallback after 401 is not a contract behaviour; the 401-final rule is proved
+      // against the contract's own harness in test/unit/mcp-probe.test.ts.
       expect(unauthenticated).toContain("initialize")
       expect(requests.filter((request) => request.rpc === "tools/list" && !request.bearer)).toEqual([])
       expect(requests.filter((request) => request.rpc === "tools/list").every((request) => request.bearer)).toBe(true)
-      // The two invented tools are passed through under the server's name, and the generated rule treats them as changes.
+      // The two invented tools are passed through under the server's name, with no plugin wildcard rule over them.
       const rules = (await agentRules(host)).get("build") ?? []
-      expect(rules).toContainEqual({ action: "specter-work_*", resource: "*", effect: "allow" })
+      expect(rules.some((rule) => rule.action === "specter-work_*")).toBe(false)
+      const sessionID = await session(host)
+      expect(sessionID.length).toBeGreaterThan(0)
       // The sign-in never touches the REST API or the team key.
       expect(host.fake.requests.filter((request) => request.path.startsWith("/api/") || request.apiKey)).toEqual([])
+    } finally {
+      await host.close()
+    }
+  }, 240_000)
+
+  test("route fixture: every own method answers a positive case and refuses a negative case over RPC and the agent tool", async () => {
+    const host = await startHost({ options: { access: "all", accounts: { work: {}, personal: {} } } })
+    try {
+      host.fake.keys.add(TEAM_KEY)
+      await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
+      const rpcSessionID = await sessionWithRules(host, [{ action: "specter.*", resource: "*", effect: "allow" }])
+      const toolSessionID = await session(host)
+
+      for (const [method, input] of Object.entries(ROUTES.positive)) {
+        const blocked = ROUTES.blocked?.[method]
+        const overRpc = await rpc(host, method, input, rpcSessionID)
+        if (blocked !== undefined) {
+          expect(overRpc.ok, `${method} over RPC`).toBe(false)
+          if (!overRpc.ok) expect(overRpc.code, `${method} over RPC`).toBe(blocked)
+        } else {
+          expect(overRpc.ok, `${method} over RPC`).toBe(true)
+        }
+        const overTool = await toolRun(host, toolSessionID, method, input)
+        if (blocked !== undefined) {
+          expect(overTool.ok, `${method} over the agent tool`).toBe(false)
+          if (!overTool.ok) expect(overTool.error, `${method} over the agent tool`).toContain(blocked)
+        } else {
+          expect(overTool.ok, `${method} over the agent tool`).toBe(true)
+        }
+      }
+      for (const [method, cases] of Object.entries(ROUTES.negative)) {
+        for (const item of cases) {
+          const overRpc = await rpc(host, method, item.input, rpcSessionID)
+          expect(overRpc.ok, `${method} ${item.code} over RPC`).toBe(false)
+          if (!overRpc.ok) expect(overRpc.code, `${method} ${item.code} over RPC`).toBe(item.rpcCode ?? item.code)
+          const overTool = await toolRun(host, toolSessionID, method, item.input)
+          expect(overTool.ok, `${method} ${item.code} over the agent tool`).toBe(false)
+          if (!overTool.ok) expect(overTool.error, `${method} ${item.code} over the agent tool`).toContain(item.code)
+        }
+      }
+    } finally {
+      await host.close()
+    }
+  }, 240_000)
+
+  test("account boundaries: two aliases require an account, refuse an unknown one, and keep team tools account-free", async () => {
+    const host = await startHost({ options: { access: "all", accounts: { work: {}, personal: {} } } })
+    try {
+      host.fake.keys.add(TEAM_KEY)
+      await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
+      const sessionID = await sessionWithRules(host, [{ action: "specter.*", resource: "*", effect: "allow" }])
+
+      const missing = await rpc(host, "probe", {}, sessionID)
+      expect(missing.ok).toBe(false)
+      expect(!missing.ok && missing.code).toBe("ACCOUNT_REQUIRED")
+      const unknown = await rpc(host, "probe", { account: "nobodyhere" }, sessionID)
+      expect(unknown.ok).toBe(false)
+      expect(!unknown.ok && unknown.code).toBe("ACCOUNT_UNKNOWN")
+      const known = await rpc(host, "probe", { account: "work" }, sessionID)
+      expect(known.ok).toBe(true)
+
+      const missingFeed = await rpc(host, "events_list", { source: "saved", scope: { search: "5432" } }, sessionID)
+      expect(missingFeed.ok).toBe(false)
+      expect(!missingFeed.ok && missingFeed.code).toBe("ACCOUNT_REQUIRED")
+      const unknownFeed = await rpc(host, "events_list", { account: "nobodyhere", source: "saved", scope: { search: "5432" } }, sessionID)
+      expect(unknownFeed.ok).toBe(false)
+      expect(!unknownFeed.ok && unknownFeed.code).toBe("ACCOUNT_UNKNOWN")
+
+      // The team key serves the four own REST tools without an account, and a paid read still asks.
+      const listed = await rpc(host, "list_saved_searches", {}, sessionID)
+      expect(listed.ok).toBe(true)
+      const paidSession = await session(host)
+      const listedFree = await toolRun(host, paidSession, "list_saved_searches", {})
+      expect(listedFree.ok).toBe(true)
+      const paid = await toolRun(host, paidSession, "saved_search_results", { searchId: "5432" })
+      expect(paid.asked).toBe("specter.saved_search_results")
+      expect(paid.ok).toBe(true)
+      expect(paid.ok && (paid.value.output as { cost: { credits: number } }).cost).toEqual({ credits: 1 })
+
+      // The plugin declares no write route of its own, and an unknown method is refused.
+      const unknownMethod = await rpc(host, "create_company", {}, sessionID)
+      expect(unknownMethod.ok).toBe(false)
     } finally {
       await host.close()
     }
@@ -360,8 +484,8 @@ describe("the plugin in a host", () => {
       const refused = await toolRun(readOnly, sessionID, "saved_search_results", { searchId: "5432" }, "reject")
       expect(refused.asked).toBe("specter.saved_search_results")
       expect(refused.ok).toBe(false)
-      // The pass-through MCP tools are denied at read-only.
-      expect((await agentRules(readOnly)).get("build") ?? []).toContainEqual({ action: "specter-work_*", resource: "*", effect: "deny" })
+      // The plugin generates rules for its own methods and no wildcard rule for the alias's MCP server.
+      expect(((await agentRules(readOnly)).get("build") ?? []).some((rule) => rule.action === "specter-work_*")).toBe(false)
       expect((await toolRun(readOnly, sessionID, "list_saved_searches", {})).ok).toBe(true)
     } finally {
       await readOnly.close()
@@ -381,11 +505,16 @@ describe("the plugin in a host", () => {
     } finally {
       await reserved.close()
     }
-    const old = await startHost({ version: "2.5.0" })
-    try {
-      expect(await pluginState(old)).toMatchObject({ status: "failed", error: expect.stringContaining("HOST_UNTESTED") })
-    } finally {
-      await old.close()
+    for (const version of ["2.5.0", "2.6.5", "2.7.0"]) {
+      const old = await startHost({ version, options: { allowUntestedHost: true } })
+      try {
+        expect(await pluginState(old)).toEqual({ status: "active" })
+        const answer = await status(old)
+        expect(answer.ok).toBe(true)
+        if (answer.ok) expect(answer.output).toMatchObject({ host: { version, range: "2.6.7", tested: [], note: expect.stringContaining(`OpenCode ${version} is untested with specter`) } })
+      } finally {
+        await old.close()
+      }
     }
   }, 240_000)
 })

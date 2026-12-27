@@ -1,10 +1,11 @@
-// The plugin's only entry: one `Plugin.define` and one `register` call. `assertHost` refuses an untested OpenCode release
-// before anything is registered; the accounts module signs in one Specter MCP server per alias and the team-key
-// integration; the handlers are wired through the contract's doors; the skills are registered from the package.
+// The plugin's only entry: one `Plugin.define` and one `register` call. `assertHost` refuses only a missing required host
+// API and reports an untested release in status; the accounts module signs in one Specter MCP server per alias and the
+// team-key integration; the handlers are wired through the contract's doors; the skills are registered from the package.
 import { Plugin } from "@opencode/plugin"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, register, type HostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountDetailsFor, registerSpecterAccounts } from "./accounts.js"
 import { createHandlers, type ServerView } from "./handlers/index.js"
+import { withSpendDisclosure, type PermissionRequestLike, type SpendAuthority } from "./handlers/spend.js"
 import { manifest, version } from "./manifest.js"
 import { readOptions } from "./options.js"
 import { createProvider } from "./provider/specter.js"
@@ -32,7 +33,7 @@ async function serversOf(ctx: Plugin.Context): Promise<readonly ServerView[]> {
 
 export default Plugin.define({
   id: manifest.plugin.name,
-  async setup(ctx) {
+  async setup(ctx, hostRegister?: HostRegistration["register"]) {
     assertHost(ctx, manifest)
     const options = ctx.options as Readonly<Record<string, unknown>>
     const { requestTimeoutMs } = readOptions(options)
@@ -41,6 +42,20 @@ export default Plugin.define({
     const provider = createProvider({ key: accounts.key, timeoutMs: requestTimeoutMs })
     const skillRegistration = await registerSkills(ctx)
     const problems = [...accounts.problems]
+    // A trusted host loads the plugin with its registration closure and keeps the strict USD requirement; stock
+    // OpenCode's plugin setup has no such closure, so paid reads run under the register's fresh forced question with
+    // an unknown-price credit bound.
+    const spendAuthority: SpendAuthority = hostRegister === undefined ? "plugin-local" : "host"
+    const permission = {
+      ...ctx.permission,
+      assert: (request: PermissionRequestLike) => ctx.permission.assert(withSpendDisclosure(request) as never),
+    }
+    const registerContext = new Proxy(ctx, {
+      get(target, property) {
+        if (property === "permission") return permission
+        return Reflect.get(target, property, target)
+      },
+    }) as typeof ctx
 
     try {
       const handlers = createHandlers({
@@ -52,8 +67,9 @@ export default Plugin.define({
         servers: () => serversOf(ctx),
         problems: () => problems,
         accountDetails: (alias) => accountDetailsFor(ctx, alias),
+        spendAuthority,
       })
-      const registration = await register(ctx, manifest, handlers, { telemetry: { version } })
+      const registration = await (hostRegister ?? register)(registerContext, manifest, handlers, { telemetry: { version } })
       return async () => {
         await registration.dispose()
         await accounts.dispose().catch(() => undefined)

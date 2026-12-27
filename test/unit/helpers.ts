@@ -5,6 +5,10 @@ import type { Read } from "../../src/provider/saved.js"
 
 /** An invented team key: never a real one, and not credential-shaped. */
 export const INVENTED_KEY = "invented-team-key-0001"
+/** The unverified owner label the invented team key answers; never a key hash or provider user id. */
+export const OWNER = { id: "unverified:specter-team-key", label: "Specter team API key", verified: false } as const
+/** A non-secret key binding tag used only by cursor tests. */
+export const KEY_TAG = "6ee469ee8d5255d5"
 /** The fixed clock every recording uses, so the fixture is deterministic. */
 export const FIXED_NOW = Date.parse("2026-11-20T09:00:00.000Z")
 /** Specter's `Date` header in the fake answers, the page's observation time. */

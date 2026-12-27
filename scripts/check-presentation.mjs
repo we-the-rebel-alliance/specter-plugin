@@ -34,7 +34,17 @@ try {
   assert.ok(!plain.includes("Sample host") && branded.includes("Sample host"))
   assert.equal(connectionView(input).stage, stage)
   if (presentation.connection) {
+    assert.ok(presentation.connection.scopeDescriptions?.openid, "the requested openid scope needs a description")
     assert.equal(connectionView({ ...input, stage: "connected" }).stage, "verifying")
+    const target = { host: "sample", subject: "specter:one", workspace: "work", provider: "specter", alias: "work", attempt: "one" }
+    const wrong = connectionView({
+      presentation,
+      providerIcon,
+      stage: "connected",
+      target,
+      observation: { target: { ...target, subject: "specter:two" }, state: "ready", grantedScopes: ["openid"] },
+    })
+    assert.equal(wrong.stage, "failed")
   } else {
     assert.throws(() => connectionView({ ...input, stage: "review" }))
   }

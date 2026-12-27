@@ -2,6 +2,7 @@
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { AccountListEntry } from "../accounts.js"
 import type { SpecterProvider } from "../provider/specter.js"
+import type { SpendAuthority } from "./spend.js"
 
 /** One MCP server as OpenCode reports it, cut to what status needs. */
 export interface ServerView {
@@ -27,4 +28,6 @@ export interface HandlerDeps {
   readonly problems: () => readonly string[]
   /** Optional non-secret connection details reader for `accounts_list`. */
   readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
+  /** Stock OpenCode discloses unknown credits and asks fresh; a hosted path keeps the USD requirement. */
+  readonly spendAuthority?: SpendAuthority | undefined
 }

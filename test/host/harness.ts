@@ -3,7 +3,7 @@
 // A probe plugin lends its context to the tests. Specter is the loopback fake behind the fetch router, and any other
 // request fails the host's close().
 //
-// Host version: the SDK in devDependencies (2.5.1), the one tested release.
+// Host version: the SDK in devDependencies (2.6.7), the beta support target.
 import { ROOT } from "./isolate.js"
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs"
 import { join } from "node:path"
@@ -66,14 +66,19 @@ export async function startHost(input: HostInput = {}) {
   router.target = fake.origin
   const blockedBefore = router.blocked.length
   const config = {
-    plugins: [{ package: REPO, options: input.options ?? {} }],
     // Keep the built-in local providers from probing their default ports.
     providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } },
     ...input.config?.(fake.origin),
   }
+  const loaded = (await import(pathToFileURL(join(REPO, "dist", "index.js")).href)) as { readonly default: Plugin.Plugin }
+  const setup = loaded.default.setup as unknown as (context: Plugin.Context) => ReturnType<Plugin.Plugin["setup"]>
+  const plugin = Plugin.define({
+    id: loaded.default.id,
+    setup: (context) => setup({ ...context, options: input.options ?? {} } as never),
+  })
   const { OpenCode } = (await import(pathToFileURL(join(SDK, manifest.exports["."].import)).href)) as typeof import("@opencode/sdk")
   const client = (await OpenCode.create({
-    plugins: [probe],
+    plugins: [plugin, probe],
     // An embedded host reports "unknown" unless told, and the plugin's host check refuses that.
     app: { version: input.version ?? SDK_VERSION },
     config: { content: JSON.stringify(config), directory: join(base, "config"), project: false, claude: false },
@@ -147,13 +152,26 @@ export const sessionWithRules = async (host: Host, permissions: readonly Rule[],
 /** One RPC call through the host's own transport: `POST /api/rpc/specter/<method>`. */
 export async function rpc(host: Host, method: string, input: unknown, sessionID?: string) {
   const id = sessionID ?? (await session(host))
-  try {
-    const answer = await host.client.rpc.call({ rpcID: "specter", method, input: { sessionID: id, input } as never, location: host.location })
-    return { ok: true as const, output: answer?.output }
-  } catch (error) {
-    const failure = error as { type?: string; message?: string; data?: { code?: string } }
-    return { ok: false as const, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
+  let settled = false
+  const call = host.client.rpc.call({ rpcID: "specter", method, input: { sessionID: id, input } as never, location: host.location }).then(
+    (answer) => ({ ok: true as const, output: (answer as { output?: unknown } | undefined)?.output }),
+    (error: unknown) => {
+      const failure = error as { type?: string; message?: string; data?: { code?: string } }
+      return { ok: false as const, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
+    },
+  ).finally(() => {
+    settled = true
+  })
+  while (!settled) {
+    const pending = await host.client.permission.list({ sessionID: id })
+    const request = pending.find((item) => item.action === `specter.${method}`)
+    if (request) {
+      await host.client.permission.reply({ sessionID: id, requestID: request.id, decision: "once" })
+      break
+    }
+    await Promise.race([call, Bun.sleep(25)])
   }
+  return await call
 }
 
 /** The status answer, over RPC. */

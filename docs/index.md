@@ -2,13 +2,18 @@
 
 Specter is deal data for venture and growth firms: company profiles, company IDs resolved from a domain, and the saved
 company searches a team keeps. This plugin connects OpenCode to it. Specter's own hosted MCP server is registered once
-per account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key to resolve and
-read companies, to list the saved searches shared with the API, and to follow the companies added to one saved search
-as a cursor-based feed.
+per account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key to resolve
+companies and list saved searches. On stock OpenCode, profile, saved-search result and billable feed reads ask freshly
+with an unknown-price credit bound before running; hosted paths refuse them without verified USD proof, and uncharged
+gap pages still answer.
 
 It is for a person at a firm that uses Specter and works in OpenCode: the companies they track, the searches their team
 saved, and a feed an automation can collect without a model in the loop. Several accounts can be signed in at once, one
-per alias. The plugin writes nothing to Specter.
+per alias. The plugin writes nothing to Specter; Specter's undeclared MCP tools ask freshly on every call (even under
+`allow *`), are refused under `read-only`, and may change data or spend team credits past the daily free allowance.
+The `specter.saved` source is personal (`private: true`), category `work`, and
+pull only: it advertises no signal, declares `cost.class: metered` without units, runs on stock OpenCode after the fresh
+forced ask, and refuses billable reads on hosted paths without an independent spend bound and credit-to-USD price mapping.
 
 Unofficial plugin: not affiliated with Specter, and not endorsed by it.
 

@@ -21,7 +21,7 @@ const stages = {
   conformance: () => run("vitest", ["run", "test/conformance"]),
   host: () => run("bun", ["test", "./test/host"]),
   pack: () => run("bun", ["test", "./test/pack"]),
-  kit: () => run("plugin-kit", ["check"]),
+  kit: () => run("node", ["scripts/check-kit.mjs"]),
   brand: () => {
     const self = run("node", ["scripts/brand-guard.mjs", "--self-test"])
     return self === 0 ? run("node", ["scripts/brand-guard.mjs"]) : self

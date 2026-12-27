@@ -27,7 +27,7 @@ One command, `scripts/check.mjs`, runs every stage in order and stops at the fir
 | `bundle` | esbuild bundles `dist/index.js`, checks `NOTICE`, and CI proves the committed `dist/` is current. |
 | `unit` | Vitest over `test/unit/`. |
 | `conformance` | Replays `fixtures/conformance.json` through the handlers, for two synthetic accounts. |
-| `host` | The built plugin in an embedded OpenCode 2.6.4 host, against a loopback fake. |
+| `host` | The built plugin in an embedded OpenCode 2.6.7 host, against a loopback fake. |
 | `pack` | Packs the tarball, installs it with scripts disabled and imports the server entry. |
 | `kit` | `plugin-kit check`: conformance (T0 and T1), generated docs, forbidden patterns, the doc file set and the bundled-kit check. |
 | `brand` | `node scripts/brand-guard.mjs --self-test` and the guard: no product name in a runtime path or its code, and a planted name or stale allowlist entry fails. |
@@ -43,15 +43,17 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
 ```
 
-There are no shared kit scripts. `scripts/` holds this plugin's build, check, brand guard and its empty
-`brand-allowlist.json`; `plugin-kit` owns conformance, generated docs, the forbidden scan and the doc file set.
+There are no shared kit scripts beyond `scripts/check-kit.mjs`, which runs `plugin-kit`'s check on the manifest's
+tested hosts. `scripts/` holds this plugin's build, check, brand guard and its empty `brand-allowlist.json`;
+`plugin-kit` owns conformance, generated docs, the forbidden scan and the doc file set.
 
 ## Fixtures
 
 `fixtures/conformance.json` is recorded from the plugin's own handlers over an invented Specter, with two synthetic
-accounts. `test/conformance/` replays it. To change it, regenerate it from a test or the handler table, then run
-`npx plugin-kit record` and commit the redacted file; `npx plugin-kit record --check` must pass. Never commit a real
-company, person, key or token.
+accounts. `test/conformance/` replays it. `fixtures/routes.json` holds the deterministic positive and negative cases for
+every own method, and `fixtures/presentation.json` holds the neutral, alternate-brand and wrong-account screen cases.
+Never commit a real company, person, key or token. To change the conformance recording, regenerate it from a test or the
+handler table, then run `npx plugin-kit record` and commit the redacted file; `npx plugin-kit record --check` must pass.
 
 ## Running a checkout
 
@@ -60,12 +62,11 @@ for development only: it is not an install. The install users run is the release
 
 ## Releases
 
-Versions follow semantic versioning, and only the latest release is supported. Releases are cut by the maintainer with
-`npx plugin-kit release <version>` on a clean, level `master`, and CI publishes the GitHub release on the tag with
-`dist/`, `SHA256SUMS` and the conformance report. Never push a tag yourself.
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`. See
+[release](docs/development/release.md).
 
 CI runs on the organisation's `boxd-public` runners. The `plugin` job calls the organisation's reusable plugin
-workflow at `master` with `opencode-version: "2.6.4"`: lint, typecheck, the committed bundle, the unit tests,
+workflow at `master` with `opencode-version: "2.6.7"`: lint, typecheck, the committed bundle, the unit tests,
 `plugin-kit check`, the generated-doc check, the docs site, actionlint and an install smoke test. `conformance`, `host`,
 `pack`, `docs` and `brand` run as their own jobs, `repo-check` runs the organisation's repository standard, and `ci` is
 the one required check, passing only when `plugin`, those five and `repo-check` did.

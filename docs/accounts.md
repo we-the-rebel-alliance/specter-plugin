@@ -5,12 +5,15 @@ Unofficial plugin. Not affiliated with Specter.
 Specter signs in twice, and the two are deliberately separate:
 
 - **Each account alias is Specter's own MCP server.** The manifest's account mechanism is `mcp`, so OpenCode holds one
-  OAuth sign-in per alias, and Specter's MCP tools are passed through per alias. A person's sign-in is theirs alone.
+  OAuth sign-in per alias, and registers Specter's MCP server per alias. A person's sign-in is theirs alone. This plugin
+  registers its own methods; Specter's undeclared MCP server tools ask freshly on every call (even under `allow *`),
+  are refused under `read-only`, and may change data or spend team credits past the daily free allowance.
 - **The team API key is not an account.** The four own REST tools (`search_companies`, `get_company`,
   `list_saved_searches`, `saved_search_results`), `status` and `accounts_list` use `accounts: none`. The team key serves
   the own REST tools; `events_list` and `probe` are `accounts: optional`, because a page and a probe answer for one
   alias. The key is the separate integration `specter-team`, so alias `team` is reserved and refused in `options.accounts`;
-  it never stands in for a person's account, and its probe names the key's fingerprint rather than a person.
+  it never stands in for a person's account, and its probe names the static unverified owner
+  `unverified:specter-team-key` with `verified: false`, never a key hash used as a provider identifier.
 
 ## Mechanism
 
@@ -29,7 +32,7 @@ Add one entry to `options.accounts` per alias. Each alias becomes a server named
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.7",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -54,17 +57,24 @@ Console. One key serves every alias's own tools; the key does not change with `a
 
 ```js
 // tools.specter.events_list in Code Mode, with the work alias.
+// On stock OpenCode a billable page asks freshly before running; hosted paths refuse with BUDGET_EXCEEDED without USD proof.
 tools.specter.events_list({ account: "work", scope: { search: "5432" } })
 ```
 
-A page and its cursor belong to one account: a cursor issued for `work` read under `personal` is `CURSOR_INVALID`, never
-a silent restart. The four own REST tools (`search_companies`, `get_company`, `list_saved_searches`,
-`saved_search_results`) take no `account`; they use the team key and report `default` as their internal account.
-`events_list` and `probe` take the alias, because a page and a probe answer for one alias even though the data behind
-them is the team's.
+A page and its cursor belong to one account and one saved search, and to the team key's non-secret binding tag: a cursor
+issued for `work` read under `personal`, with another `scope.search`, or after the team key changes is
+`CURSOR_INVALID`, never a silent restart. When an alias's MCP credential is replaced or dropped, the alias watcher calls
+its revoke hook so the changed account is treated as a new one. The four own REST tools (`search_companies`,
+`get_company`, `list_saved_searches`, `saved_search_results`) take no `account`; they use the team key and report
+`default` as their internal account. `events_list` and `probe` take the alias, because a page and a probe answer for one
+alias even though the data behind them is the team's; the feed's `scope.search` is exactly one canonical decimal
+safe-integer saved-search id string (no leading zeros unless `0`, at most `9007199254740991`), and a missing, empty,
+list, non-canonical, out-of-range or unknown scope is `INPUT_INVALID`.
 
 ## Team key limits
 
 The key is the team's. Everyone who uses it spends from one credit pool and one rate limit, and Specter cannot tell who
-made a call. It is sent only to Specter's REST API, in the `X-API-Key` header, and never appears in a status line, a log
-line or a result.
+made a call. On stock OpenCode, paid reads run after a fresh forced question with an unknown-price credit bound (a
+configured credit ceiling still refuses over-bound calls); hosted paths refuse before dispatch without verified USD
+proof. The key is sent only to Specter's REST API, in
+the `X-API-Key` header, and never appears in a status line, a log line or a result.

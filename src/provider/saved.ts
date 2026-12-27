@@ -23,6 +23,7 @@
  * **The cursor.** A *window* reads `new_results_after = w` page by page at offsets `f`; `w` never moves inside a window,
  * so a burst at one instant drains by offset and never jams. Its state:
  *
+ * - `o`, a non-secret tag of the team key that issued the cursor, so another key cannot reuse it;
  * - `w`, the cutoff, and `f`, the offset reached (epoch seconds and a count);
  * - `n`, the next window's cutoff, `max(w, first answer's Date − LOOKBACK)`, fixed by the window's first read;
  * - `e`, an upper bound on when anything this window saw was added: its latest read's `Date` + 1 s;
@@ -66,6 +67,7 @@
 import { type CursorBinding, MAX_CURSOR_LENGTH, decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import {
   type EventsCost,
+  type EventsListRequest,
   type EventsListResult,
   type SourceEvent,
   eventsListResult,
@@ -77,8 +79,8 @@ import {
 } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { createHash } from "node:crypto"
-import { type CompanyRecord, companiesOf } from "./companies.js"
-import { ProviderError, failureOf, refuse } from "./errors.js"
+import { type CompanyRecord, companiesOf, isSavedSearchId } from "./companies.js"
+import { PAID_UNCERTAIN_NEXT, ProviderError, failureOf, refuse } from "./errors.js"
 import type { ApiOutput, RestInput } from "./request.js"
 
 /** The plugin's package name: every page names it. */
@@ -126,17 +128,18 @@ const EXTERNAL_PREFIX = "company:"
 /** One REST read, as the plugin's request layer sends it; a fixture answers it in the tests. */
 export type Read = (input: RestInput) => Promise<ApiOutput>
 
-/** What one call needs: the read bound to the team key, and the owner the key names. */
+/** What one call needs: the read bound to the team key, the unverified owner label, and a non-secret key binding tag. */
 export interface SourceAccess {
   readonly read: Read
   readonly owner: Owner
+  /** A non-secret tag of the key that issued the read; it binds cursors and is never shown as an identity. */
+  readonly keyTag: string
 }
 
-/** The scope's saved-search id, canonical (`scope.search` is a string or a one-item list). */
+/** The scope's saved-search id, canonical: one scalar canonical decimal safe integer, never a list or leading zero. */
 function searchOf(scope: Record<string, string | string[]> | undefined): string | undefined {
-  const value = scope?.[SCOPE_KEY]
-  const id = Array.isArray(value) ? (value.length === 1 ? value[0] : undefined) : value
-  return id !== undefined && /^[0-9]{1,20}$/.test(id) ? id : undefined
+  const id = scope?.[SCOPE_KEY]
+  return typeof id === "string" && isSavedSearchId(id) ? id : undefined
 }
 
 const bindingOf = (account: string, search: string): CursorBinding => ({ plugin: "specter", source: SOURCE, account, scope: { [SCOPE_KEY]: search } })
@@ -159,12 +162,13 @@ const secondsOf = (ms: number): number => Math.floor(ms / 1000)
 const isoOf = (seconds: number): string => new Date(seconds * 1000).toISOString()
 
 /** A fresh window at a cutoff: what a read from `since` starts with, and what a gap restarts at. */
-function windowAt(w: number, gapAnswered = false): Position {
-  return { w, f: 0, a: [], k: [], d: [], P: [], g: gapAnswered }
+function windowAt(keyTag: string, w: number, gapAnswered = false): Position {
+  return { o: keyTag, w, f: 0, a: [], k: [], d: [], P: [], g: gapAnswered }
 }
 
 function stateOf(position: Position): Record<string, unknown> {
   return {
+    o: position.o,
     w: position.w,
     f: position.f,
     ...(position.n === undefined ? {} : { n: position.n }),
@@ -182,9 +186,9 @@ function cursorOf(account: string, search: string, position: Position): string {
   return encodeBoundCursor(bindingOf(account, search), stateOf(position))
 }
 
-/** A cursor that starts a window at `watermark` (an ISO time): the tests' way to name an old or a foreign cursor. */
-export function cursorAt(account: string, search: string, watermark: string): string {
-  return cursorOf(account, search, windowAt(secondsOf(Date.parse(watermark))))
+/** A cursor that starts a window at `watermark` (an ISO time) for a key tag: the tests' way to name an old or foreign cursor. */
+export function cursorAt(account: string, search: string, watermark: string, keyTag: string): string {
+  return cursorOf(account, search, windowAt(keyTag, secondsOf(Date.parse(watermark))))
 }
 
 /**
@@ -197,7 +201,7 @@ export function maxCursorLength(account: string, search: string): number {
   const hashes = (count: number) => Array.from({ length: count }, () => hash)
   const grouped = CARRY - 2
   const groups = Array.from({ length: MAX_GROUPS }, (_, index) => ({ e: MAX_SECONDS, h: hashes(Math.floor(grouped / MAX_GROUPS) + (index < grouped % MAX_GROUPS ? 1 : 0)) }))
-  return cursorOf(account, search, { w: MAX_SECONDS, f: MAX_OFFSET, n: MAX_SECONDS, e: MAX_SECONDS, a: hashes(TAIL), k: hashes(1), d: hashes(1), P: groups, g: true }).length + 10
+  return cursorOf(account, search, { o: "ff".repeat(8), w: MAX_SECONDS, f: MAX_OFFSET, n: MAX_SECONDS, e: MAX_SECONDS, a: hashes(TAIL), k: hashes(1), d: hashes(1), P: groups, g: true }).length + 10
 }
 
 /** The cursor budget, checked before any read: a page must never be fetched if its cursor could not be issued. */
@@ -222,7 +226,8 @@ function positionOf(cursor: string, account: string, search: string): Position {
   const decoded = decodeBoundCursor(bindingOf(account, search), cursor)
   if (!decoded.ok) invalid("is not this source's, this account's and this saved search's")
   const { state } = decoded as { state: Record<string, unknown> }
-  const { w, f, n, e, g, P } = state
+  const { o, w, f, n, e, g, P } = state
+  if (typeof o !== "string" || !/^[0-9a-f]{16}$/.test(o)) invalid("does not hold this source's key owner")
   if (!count(w, MAX_SECONDS) || !count(f, MAX_OFFSET)) invalid("does not hold this source's watermark and offset")
   for (const line of [n, e]) if (line !== undefined && !count(line, MAX_SECONDS)) invalid("does not hold this source's window lines")
   if (g !== undefined && g !== 1) invalid("does not hold this source's gap mark")
@@ -241,7 +246,7 @@ function positionOf(cursor: string, account: string, search: string): Position {
   // Inside a window (an offset past 0) the window's lines and its anchors are always there.
   if ((f as number) > 0 && (n === undefined || e === undefined || a.length === 0)) invalid("is inside a window but does not say where the window ends")
   if (n !== undefined && (n as number) < (w as number)) invalid("ends its window before it starts")
-  return { w: w as number, f: f as number, ...(n === undefined ? {} : { n: n as number }), ...(e === undefined ? {} : { e: e as number }), a, k, d, P: groups, g: g === 1 }
+  return { o, w: w as number, f: f as number, ...(n === undefined ? {} : { n: n as number }), ...(e === undefined ? {} : { e: e as number }), a, k, d, P: groups, g: g === 1 }
 }
 
 /** One company as a contract event: metadata only (id, name), never prose, and a link only when Specter gives one. */
@@ -264,7 +269,7 @@ function toEvent(account: string, company: CompanyRecord, observedAt: string): S
 }
 
 /** What one results page cost: one credit per company Specter returned, which is what its reference states. */
-const costOf = (results: number): EventsCost | undefined => (results > 0 ? { units: [{ per: "company", count: results }] } : undefined)
+const costOf = (results: number): EventsCost => ({ units: [{ per: "company", count: results }] })
 
 /**
  * The vendor page size for a caller's `limit`: never more than the caller asked for and never more than MAX_PAGE, so a
@@ -333,12 +338,20 @@ async function vendorPage(read: Read, search: string, watermark: string, where: 
     })
   } catch (error) {
     if (error instanceof ProviderError) throw error
-    throw new ProviderError({ code: "UNAVAILABLE", what: error instanceof Error ? error.message : "the read failed", next: "Try again with the same cursor." })
+    throw new ProviderError({
+      code: "UNAVAILABLE",
+      what: error instanceof Error ? error.message : "the read failed",
+      next: PAID_UNCERTAIN_NEXT,
+    })
   }
-  if (!answer.ok) throw failureOf(answer)
+  if (!answer.ok) throw failureOf(answer, "cursor", true)
   // A body cut at the inline cap is not a short page: the rest of it was never read, so nothing here may be listed.
   if (answer.truncated) {
-    refuse("UNAVAILABLE", `Specter's answer was cut at ${SOURCE_INLINE_BYTES} bytes, so this page is incomplete`, "Call events_list again with the same cursor; if it keeps happening, the plugin's page size needs lowering.")
+    refuse(
+      "UNAVAILABLE",
+      `Specter's answer was cut at ${SOURCE_INLINE_BYTES} bytes, so this page is incomplete`,
+      `${PAID_UNCERTAIN_NEXT} The existing cursor stays held; if it keeps happening, report this so the plugin's page budget can be reviewed.`,
+    )
   }
   const dated = answer.serverTime === undefined ? Number.NaN : Date.parse(answer.serverTime)
   const lower = Number.isFinite(dated) ? secondsOf(dated) : secondsOf(now - CLOCK_MARGIN_MS)
@@ -404,12 +417,27 @@ function withinCarry(position: Position, keep: ReadonlySet<string>): Position {
   return { ...position, k, d, P: groups.filter((group) => group.h.length > 0) }
 }
 
+/** What one listing needs after its input, cursor, key and gap checks, before any provider read. */
+interface ListingContext {
+  readonly request: EventsListRequest
+  readonly search: string
+  readonly access: SourceAccess
+  readonly keyTag: string
+  readonly position: Position
+  readonly nowIso: string
+  readonly edge: number
+}
+
+/** A listing that is either an uncharged gap page or ready for a billable provider read. */
+type PreparedListing =
+  | { readonly kind: "page"; readonly page: EventsListResult }
+  | { readonly kind: "read"; readonly context: ListingContext }
+
 /**
- * One page of events for the saved search the scope names. Throws a ProviderError for the caller's mistakes, Specter's
- * failures and an expired watermark; the input, the account, the cursor and the cursor's own budget are checked before
- * any read.
+ * Validate the input, scope, cursor budget, key binding and 60-day window before a provider read. A gap page costs
+ * nothing and is returned as the page; otherwise the caller gets the context for the provider read.
  */
-export async function listEvents(input: unknown, options: ListingOptions): Promise<EventsListResult> {
+async function prepareListing(input: unknown, options: ListingOptions): Promise<PreparedListing> {
   const parsed = parseEventsListInput(input, { scopeKeys: [SCOPE_KEY] })
   if (!parsed.ok) refuse("INPUT_INVALID", `The events_list input is invalid: ${parsed.problems.join("; ")}`, "Pass source, scope.search, and a cursor or since, as events_list's schema describes.")
   const request = parsed.value
@@ -422,14 +450,48 @@ export async function listEvents(input: unknown, options: ListingOptions): Promi
   }
   // The cursor's own budget, before any read: a page must never be fetched if its cursor could not be issued.
   assertCursorFits(options.account, search)
-  const position: Position = request.cursor === undefined ? windowAt(secondsOf(Math.min(startTime(request, options.now), options.now))) : positionOf(request.cursor, options.account, search)
-  const { read, owner } = await options.open()
+  const decoded = request.cursor === undefined ? undefined : positionOf(request.cursor, options.account, search)
+  const access = await options.open()
+  const { owner, keyTag } = access
+  if (decoded !== undefined && decoded.o !== keyTag) invalid("is not this team key's")
+  const position: Position = decoded ?? windowAt(keyTag, secondsOf(Math.min(startTime(request, options.now), options.now)))
   const nowIso = new Date(options.now).toISOString()
 
   // The 60-day window is checked before the call: a 422 would cost nothing but a round trip, and the answer must be this
   // source's own gap, never Specter's error. The restart is the earliest line Specter can still serve.
   const edge = secondsOf(options.now - RETENTION_MS + RESTART_GRACE_MS)
-  if (position.w * 1000 < options.now - RETENTION_MS) return gapPage(options.account, search, position, owner, Math.max(position.w, edge), nowIso)
+  if (position.w * 1000 < options.now - RETENTION_MS) {
+    return { kind: "page", page: gapPage(options.account, search, position, owner, Math.max(position.w, edge), nowIso, keyTag) }
+  }
+  return { kind: "read", context: { request, search, access, keyTag, position, nowIso, edge } }
+}
+
+/**
+ * Check everything before a provider read without making one. An expired watermark answers the uncharged gap page;
+ * every valid billable read returns its exact maximum credits for this call and must be refused while no
+ * independently verified host spend bound and credit-to-USD mapping exist.
+ */
+export async function preflightEventsList(
+  input: unknown,
+  options: ListingOptions,
+): Promise<{ readonly kind: "page"; readonly page: EventsListResult } | { readonly kind: "billable"; readonly maxCredits: number }> {
+  const prepared = await prepareListing(input, options)
+  if (prepared.kind === "page") return prepared
+  const { request, position } = prepared.context
+  const plan = readsFor(position.f, request.limit)
+  return { kind: "billable", maxCredits: plan.main.limit + (plan.overlap?.limit ?? 0) }
+}
+
+/**
+ * One page of events for the saved search the scope names. Throws a ProviderError for the caller's mistakes, Specter's
+ * failures and an expired watermark; the input, the account, the cursor and the cursor's own budget are checked before
+ * any read.
+ */
+export async function listEvents(input: unknown, options: ListingOptions): Promise<EventsListResult> {
+  const prepared = await prepareListing(input, options)
+  if (prepared.kind === "page") return prepared.page
+  const { request, search, access, keyTag, position, nowIso, edge } = prepared.context
+  const { read, owner } = access
 
   const plan = readsFor(position.f, request.limit)
   const watermark = isoOf(position.w)
@@ -444,7 +506,7 @@ export async function listEvents(input: unknown, options: ListingOptions): Promi
     // so restart at the window's edge; only when the cursor is already at or past that edge is nothing earlier known to
     // be readable, and the restart is now.
     if (error instanceof ProviderError && error.code === "CURSOR_EXPIRED") {
-      return gapPage(options.account, search, position, owner, position.w < edge ? edge : secondsOf(options.now), nowIso)
+      return gapPage(options.account, search, position, owner, position.w < edge ? edge : secondsOf(options.now), nowIso, keyTag)
     }
     throw error
   }
@@ -534,9 +596,9 @@ export async function listEvents(input: unknown, options: ListingOptions): Promi
     // The next window starts at `next`. A group stays while its companies may still be added at or after that line; this
     // window's new companies join as one more group; what this window re-saw for itself is dropped.
     const pinned = [...groups, ...(k.length === 0 ? [] : [{ e: last, h: k }])].filter((group) => group.e >= next)
-    state = withinCarry({ ...windowAt(next), P: mergeGroups(pinned) }, new Set())
+    state = withinCarry({ ...windowAt(keyTag, next), P: mergeGroups(pinned) }, new Set())
   } else {
-    state = withinCarry({ w: position.w, f: offset, n: next, e: last, a: tail, k, d, P: groups, g: position.g || gap !== undefined }, cut ? new Set(seen.map((item) => item.hash)) : new Set())
+    state = withinCarry({ o: position.o, w: position.w, f: offset, n: next, e: last, a: tail, k, d, P: groups, g: position.g || gap !== undefined }, cut ? new Set(seen.map((item) => item.hash)) : new Set())
   }
   let cursor: string
   try {
@@ -556,7 +618,7 @@ export async function listEvents(input: unknown, options: ListingOptions): Promi
       scope: { [SCOPE_KEY]: search },
       ...(gap === undefined ? {} : { gap }),
       ...(refused.length > 0 ? { refused } : {}),
-      ...(cost === undefined ? {} : { cost }),
+      cost,
       plugin: PACKAGE,
       asOf: observedAt,
     },
@@ -569,10 +631,11 @@ export async function listEvents(input: unknown, options: ListingOptions): Promi
  * answered once: the cursor it answers carries a fresh watermark and the gap mark, so no later page of the read repeats
  * it.
  */
-function gapPage(account: string, search: string, position: Position, owner: Owner, restart: number, nowIso: string): EventsListResult {
-  return eventsListResult({ source: SOURCE, account, owner }, [], cursorOf(account, search, windowAt(restart, true)), true, {
+function gapPage(account: string, search: string, position: Position, owner: Owner, restart: number, nowIso: string, keyTag: string): EventsListResult {
+  return eventsListResult({ source: SOURCE, account, owner }, [], cursorOf(account, search, windowAt(keyTag, restart, true)), true, {
     scope: { [SCOPE_KEY]: search },
     gap: { reason: "expired", since: isoOf(position.w) },
+    cost: costOf(0),
     plugin: PACKAGE,
     asOf: nowIso,
   })
@@ -587,6 +650,8 @@ interface Group {
 
 /** What a cursor holds: the header of this file says what each field is for. */
 interface Position {
+  /** A non-secret tag of the team key whose read issued this cursor; never an identity. */
+  readonly o: string
   /** The window's `new_results_after`, epoch seconds. */
   readonly w: number
   /** The offset the window has consumed to. */

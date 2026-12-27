@@ -3,8 +3,8 @@
 ## The plugin's tools are absent
 
 Ask the agent for `tools.specter.status`. If the plugin is not there at all, check that `opencode.json` names the
-release tag and that OpenCode was restarted. `status` names the plugin's version and the host range; a refused host is
-`HOST_UNTESTED`, and an unknown option is `OPTIONS_INVALID`, which names it.
+release tag and that OpenCode was restarted. `status` names the plugin's version and the host range, with a note when the release is untested; a missing required
+host API is `UNAVAILABLE` and names it, and an unknown option is `OPTIONS_INVALID`, which names it.
 
 ## An alias asks for a sign-in
 
@@ -25,6 +25,9 @@ cannot tell who made a call.
   the aliases `status` lists.
 - **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. See
   [configuration](../configuration.md) for the three levels.
+- **`BUDGET_EXCEEDED`**: a hosted paid read has no independently verified spend bound and credit-to-USD mapping (or a
+  request exceeded a configured credit ceiling), so it was refused before any provider request and no credit was spent.
+  Use the free reads or lower the request bound; do not retry the refused call.
 - **`CURSOR_INVALID` or `CURSOR_EXPIRED`**: read again with `since`; a gap page restarts at the earliest line Specter
   keeps.
 - **`RATE_LIMITED`**: wait for the period Specter's answer names. The key's plan and its credit budget decide both the
@@ -34,16 +37,18 @@ cannot tell who made a call.
 
 ## The feed answers `gap`
 
-A cursor older than Specter's 60-day window cannot be read on. The gap is answered once, with the earliest readable
-line; apply the page, then read on with the cursor it returns. See [automations](../automations.md).
+A cursor older than Specter's 60-day window cannot be read on. The uncharged gap is answered once, with zero credits in
+its cost and the earliest readable line; on stock OpenCode the next billable page asks freshly before running, while a
+hosted path without independent spend proof refuses before dispatch. See [automations](../automations.md).
 
 ## A page is `TOO_LARGE`
 
 One event or one page is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes` where the
 consumer is built.
 
-## A Specter MCP tool is missing
+## A Specter MCP tool is missing or refused
 
 `status` lists each alias's MCP server state. A server that is disabled, failed or still connecting explains a missing
-tool, and `status` names the next step. The plugin passes Specter's own tools through unchanged: it does not add,
-rename or remove one.
+tool, and `status` names the next step. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`),
+are refused under `read-only`, and may change data or spend team credits past the daily free allowance; use the plugin's
+own tools for company and saved-search data. The plugin does not add, rename or remove a vendor tool.

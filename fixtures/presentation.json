@@ -1,0 +1,163 @@
+{
+  "$comment": "Synthetic host-owned connection screen fixtures: neutral and alternate-brand review pages, a callback that is not yet connected, requested versus granted scopes, and wrong-account or changed-alias refusals. No real account or provider copy is used.",
+  "target": {
+    "host": "sample-host",
+    "subject": "specter:U-SYNTHETIC-WORK",
+    "workspace": "sample-firm",
+    "provider": "specter",
+    "alias": "work",
+    "attempt": "attempt-1"
+  },
+  "cases": [
+    {
+      "name": "neutral review with a known and an unknown requested scope",
+      "input": {
+        "stage": "review",
+        "scopes": ["openid", "provider:unknown", "<script>alert(1)</script>"]
+      },
+      "expect": {
+        "stage": "review",
+        "title": "Connect Specter",
+        "access": [
+          {
+            "scope": "openid",
+            "description": "Confirm your Specter sign-in identity for this account alias. Specter data reads use the separate team API key."
+          },
+          {
+            "scope": "provider:unknown",
+            "description": "provider:unknown"
+          },
+          {
+            "scope": "<script>alert(1)</script>",
+            "description": "<script>alert(1)</script>"
+          }
+        ]
+      }
+    },
+    {
+      "name": "alternate brand one",
+      "input": {
+        "stage": "review",
+        "scopes": ["openid"],
+        "brand": { "name": "Field Atlas", "accent": "#3454bc" }
+      },
+      "expect": {
+        "stage": "review",
+        "title": "Connect Specter",
+        "brand": "Field Atlas"
+      }
+    },
+    {
+      "name": "alternate brand two",
+      "input": {
+        "stage": "review",
+        "scopes": ["openid"],
+        "brand": { "name": "Orchard Desk", "accent": "#2f7d4f" }
+      },
+      "expect": {
+        "stage": "review",
+        "title": "Connect Specter",
+        "brand": "Orchard Desk"
+      }
+    },
+    {
+      "name": "a callback is received, not connected",
+      "input": { "stage": "received" },
+      "expect": { "stage": "received", "access": [] }
+    },
+    {
+      "name": "connected without fresh matching evidence stays verifying",
+      "input": { "stage": "connected" },
+      "expect": { "stage": "verifying", "access": [] }
+    },
+    {
+      "name": "verified connection shows the granted scope only",
+      "input": {
+        "stage": "connected",
+        "target": {
+          "host": "sample-host",
+          "subject": "specter:U-SYNTHETIC-WORK",
+          "workspace": "sample-firm",
+          "provider": "specter",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "sample-host",
+            "subject": "specter:U-SYNTHETIC-WORK",
+            "workspace": "sample-firm",
+            "provider": "specter",
+            "alias": "work",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": ["openid"]
+        }
+      },
+      "expect": {
+        "stage": "connected",
+        "access": [
+          {
+            "scope": "openid",
+            "description": "Confirm your Specter sign-in identity for this account alias. Specter data reads use the separate team API key."
+          }
+        ]
+      }
+    },
+    {
+      "name": "wrong account observation fails",
+      "input": {
+        "stage": "connected",
+        "target": {
+          "host": "sample-host",
+          "subject": "specter:U-SYNTHETIC-WORK",
+          "workspace": "sample-firm",
+          "provider": "specter",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "sample-host",
+            "subject": "specter:U-SYNTHETIC-OTHER",
+            "workspace": "sample-firm",
+            "provider": "specter",
+            "alias": "work",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": ["openid"]
+        }
+      },
+      "expect": { "stage": "failed", "access": [] }
+    },
+    {
+      "name": "changed alias observation fails",
+      "input": {
+        "stage": "connected",
+        "target": {
+          "host": "sample-host",
+          "subject": "specter:U-SYNTHETIC-WORK",
+          "workspace": "sample-firm",
+          "provider": "specter",
+          "alias": "work",
+          "attempt": "attempt-1"
+        },
+        "observation": {
+          "target": {
+            "host": "sample-host",
+            "subject": "specter:U-SYNTHETIC-WORK",
+            "workspace": "sample-firm",
+            "provider": "specter",
+            "alias": "personal",
+            "attempt": "attempt-1"
+          },
+          "state": "ready",
+          "grantedScopes": ["openid"]
+        }
+      },
+      "expect": { "stage": "failed", "access": [] }
+    }
+  ]
+}

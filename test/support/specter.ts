@@ -29,6 +29,7 @@ const inventedFetch = async (url: string, init: RequestInit) => {
   if (parsed.pathname === "/api/v1/companies/resolve") {
     return json([{ matches: [{ id: COMPANIES.hedgehog.id, name: COMPANIES.hedgehog.organization_name, domain: "hedgehog.example", hq: COMPANIES.hedgehog.hq, founded_year: 2019, match_confidence: 0.98 }] }])
   }
+  if (/^\/api\/v1\/companies\/[A-Za-z0-9_-]+$/.test(parsed.pathname)) return json(COMPANIES.hedgehog)
   throw new Error(`the invented Specter does not answer ${init.method} ${parsed.pathname}`)
 }
 
@@ -43,7 +44,7 @@ export function inventedHandlers(over: Partial<HandlerDeps> = {}): HandlerTable 
     manifest,
     version,
     options: { accounts: ACCOUNTS },
-    hostVersion: "2.6.4",
+    hostVersion: "2.6.7",
     provider: inventedProvider(),
     servers: async () => [
       { name: "specter-work", state: "needs_auth" },

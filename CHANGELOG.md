@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.0.0-beta (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- **OpenCode 2.6.7 baseline:** the supported OpenCode version is bumped from `2.6.6` to `2.6.7`; `tested` stays empty
+  pending stock binary proof, and the `@opencode/*` pins move to exact `2.6.7` (`@opencode/pty` stays `0.6.1`).
+- **Wire v2:** `capabilities.version: 2`, package version `0.0.0-beta`, exact OpenCode `2.6.6` host with
+  `tested: []` pending stock binary proof, and `@opencode/client`, `@opencode/plugin` and `@opencode/sdk` 2.6.6.
+- **Supported MCP accounts preserved:** the plugin registers Specter's hosted MCP server once per alias through the
+  contract's `accounts` module, keeps `accounts_list`, `status` and `events_list` and `probe` account resolution, and
+  reserves alias `team` for the separate `specter-team` key integration. Specter's hosted MCP tools are not declared in
+  the manifest, so every call asks freshly (even under `allow *`), `read-only` refuses them, and a call may
+  change data or, past the daily free allowance, spend team credits.
+- **Team key and feed boundaries:** the probe owner is the static unverified label `unverified:specter-team-key` with
+  `verified: false`, never a key hash used as a provider identity. `specter.saved` declares category `work`, stays
+  `private: true` and pull only; its `scope.search` accepts exactly one canonical decimal safe-integer id string and
+  cursors bind plugin, source, account alias, search id and the team key's non-secret binding tag. A direct
+  `saved_search_results` retention 422 is `INPUT_INVALID` rather than a cursor gap, and its `newResultsAfter` is
+  validated as a real RFC 3339 date-time before the permission ask.
+- **Metered cost and credit bounds:** `specter.saved` declares `cost.class: metered` without units, meaning the
+  credit price is unknown, never free and never zero. `get_company`, `saved_search_results` and `events_list` keep
+  `effect: ask`: on stock OpenCode they run after a fresh forced question naming `price unknown: unit credits, limit
+  <credits>` (configured credit ceilings still refuse over-bound calls); hosted paths refuse with `BUDGET_EXCEEDED`
+  before any provider request without independently verified finite USD proof. Measured credits stay separate from USD,
+  no dollar price is invented, and an expired cursor's uncharged gap page still answers. Paid timeouts, redirects,
+  body-stream failures and truncated answers report an uncertain outcome with reconciliation guidance and no retry
+  advice. `list_saved_searches` returns the full list rather than silently cutting at 64, and fails explicitly if
+  Specter's answer is cut.
+- **Presentation and verification:** the sidecar describes the requested `openid` scope, and deterministic fixtures
+  cover neutral and alternate-brand screens, requested versus granted scopes, callback and verification states, and
+  wrong-account or changed-alias refusals.
+- **Tests:** deterministic route fixtures cover every own method.
+
 ## 0.0.7 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.
