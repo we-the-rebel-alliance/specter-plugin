@@ -17,10 +17,10 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1
 ```
 
-`v0.0.0-beta` is a beta release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
+`v0.0.0-beta.1` is a beta release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -41,7 +41,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -61,7 +61,8 @@ before sign-in and the verified granted scopes after a fresh probe; a callback a
 1. Sign out of each Specter server in `/mcps` (`specter`, or `specter-<alias>` for each alias).
 2. Remove the team key in `/connect` → **Specter team API key**.
 3. Remove the plugin entry from `opencode.json`, then reload OpenCode.
-4. The plugin keeps no data of its own.
+4. Delete `opencode/plugin-data/specter` in your data directory (`$XDG_DATA_HOME`, otherwise `~/.local/share`). It holds the
+   plugin's local event log and an execution file with no preview in it, because the plugin declares no actions.
 
 ## Next
 

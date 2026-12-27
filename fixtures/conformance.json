@@ -178,7 +178,7 @@
     "emitted": [],
     "status": {
       "name": "specter",
-      "version": "0.0.0-beta",
+      "version": "0.0.0-beta.1",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

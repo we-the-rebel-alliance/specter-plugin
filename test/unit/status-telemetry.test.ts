@@ -88,4 +88,50 @@ describe("the status path's account events", () => {
     // Every record continues the call's trace, instead of starting a root one.
     expect(traceparents()).toEqual(Array.from({ length: 4 }, () => inventedCall("work").traceparent))
   })
+
+  test("a server that reconnects writes no second sign-in, and a sign-out after it is still written", async () => {
+    let state: ServerView["state"] = "connected"
+    const handlers = inventedHandlers({
+      servers: async () => [
+        { name: "specter-work", state },
+        { name: "specter-personal", state: "disabled" },
+      ],
+    })
+    const before = events().length
+    for (const next of ["connected", "pending", "connected", "pending", "needs_auth"] as const) {
+      state = next
+      await handlers["status"]!.run({}, inventedCall("work"))
+    }
+    expect(events().slice(before)).toEqual([
+      { type: "account.signed_in@1", account: "work", state: "ready" },
+      { type: "account.signed_out@1", account: "work", state: "needs_sign_in" },
+    ])
+  })
+
+  test("a pending server reports still connecting and writes no account event, and /connect in src is only for the team key", async () => {
+    const before = events().length
+    const handlers = inventedHandlers({
+      servers: async () => [
+        { name: "specter-work", state: "pending" },
+        { name: "specter-personal", state: "pending" },
+      ],
+    })
+    const answer = (await handlers["status"]!.run({}, inventedCall("work"))) as {
+      state: string
+      nextStep: string | null
+      accounts: { alias: string; state: string; reason?: string }[]
+    }
+    expect(answer.state).toBe("error")
+    expect(answer.nextStep).toBe("work: the server is still connecting. Ask again in a few seconds.")
+    expect(answer.accounts.every((entry) => entry.state === "error" && entry.reason === "the server is still connecting")).toBe(true)
+    expect(events()).toHaveLength(before)
+
+    for (const file of ["src/accounts.ts", "src/provider/specter.ts", "src/provider/errors.ts"]) {
+      const lines = readFileSync(join(process.cwd(), file), "utf8").split("\n")
+      for (const line of lines) {
+        if (!line.includes("/connect")) continue
+        expect(line, `${file}: ${line}`).toMatch(/team|key|TEAM_KEY|credential|integration/i)
+      }
+    }
+  })
 })

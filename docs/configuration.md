@@ -18,13 +18,13 @@ from loading with `OPTIONS_INVALID`, which names the option, so a typo cannot le
 
 ## Examples
 
-Ask before a change or a credit spend. Paid reads still refuse before dispatch without host spend proof:
+Ask before a change. A read that spends credits asks every time, at every level:
 
 ```json
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1",
       "options": { "access": "ask-changes", "requestTimeoutMs": 60000 }
     }
   ]
@@ -37,7 +37,7 @@ Two accounts, each signed in separately in `/mcps`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
