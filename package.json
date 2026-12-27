@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/specter-plugin",
-  "version": "0.0.0-beta.2",
+  "version": "0.0.0-beta.3",
   "private": true,
   "description": "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools",
   "homepage": "https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/README.md",
@@ -47,7 +47,7 @@
     "@opencode/sdk": "2.6.7",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",
@@ -126,6 +126,31 @@
             "additionalProperties": false
           }
         },
+        "oauth": {
+          "type": "object",
+          "title": "OAuth client",
+          "description": "Optional OAuth return address and client ID metadata document URL supplied by the host. Specter uses dynamic client registration, so only redirectUri is sent to OpenCode.",
+          "additionalProperties": false,
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "minLength": 1,
+              "format": "uri",
+              "title": "Client ID",
+              "description": "HTTPS Client ID Metadata Document URL (<app>/oauth/client.json). Accepted for host uniformity; Specter uses dynamic registration and omits client_id."
+            },
+            "redirectUri": {
+              "type": "string",
+              "minLength": 1,
+              "format": "uri",
+              "title": "Redirect URI",
+              "description": "HTTPS redirect URI (<app>/connected) with no explicit port."
+            }
+          },
+          "required": [
+            "redirectUri"
+          ]
+        },
         "allowUntestedHost": {
           "type": "boolean",
           "default": false,
@@ -150,6 +175,16 @@
       },
       "accounts_list": {
         "class": "read",
+        "accounts": "none"
+      },
+      "accounts_add": {
+        "class": "admin",
+        "effect": "ask",
+        "accounts": "none"
+      },
+      "accounts_remove": {
+        "class": "admin",
+        "effect": "ask",
         "accounts": "none"
       },
       "probe": {

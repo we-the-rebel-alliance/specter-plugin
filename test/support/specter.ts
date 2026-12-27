@@ -40,6 +40,7 @@ function inventedProvider(): SpecterProvider {
 
 /** The handler table a fixture run uses, with both aliases needing a sign-in. */
 export function inventedHandlers(over: Partial<HandlerDeps> = {}): HandlerTable {
+  const dynamic = new Set<string>()
   return createHandlers({
     manifest,
     version,
@@ -51,6 +52,54 @@ export function inventedHandlers(over: Partial<HandlerDeps> = {}): HandlerTable 
       { name: "specter-personal", state: "needs_auth" },
     ],
     problems: () => [],
+    accountsManager: {
+      add: async (input) => {
+        const alias = input?.alias ?? "a0123456789ab"
+        if (alias === "team" || alias in ACCOUNTS || dynamic.has(alias)) {
+          return {
+            ok: false,
+            code: alias === "team" ? "ACCOUNT_INVALID" : "ACCOUNT_DUPLICATE",
+            what: `account alias "${alias}" cannot be added`,
+            next: "Choose a different account alias.",
+          }
+        }
+        dynamic.add(alias)
+        return {
+          ok: true,
+          value: {
+            alias,
+            name: `specter-${alias}`,
+            addedAt: new Date(FIXED_NOW).toISOString(),
+            ...(input?.label === undefined ? {} : { label: input.label }),
+            ...(input?.ownerId === undefined ? {} : { ownerId: input.ownerId }),
+            problems: [],
+          },
+        }
+      },
+      remove: async (input) => {
+        const alias = input.alias
+        if (alias in ACCOUNTS) {
+          return {
+            ok: false,
+            code: "ACCOUNT_STATIC",
+            what: `account alias "${alias}" is static`,
+            next: "Remove static accounts from options.accounts.",
+          }
+        }
+        if (!dynamic.delete(alias)) {
+          return {
+            ok: false,
+            code: "ACCOUNT_UNKNOWN",
+            what: `account alias "${alias}" does not exist`,
+            next: "Pass a dynamic alias returned by accounts_add.",
+          }
+        }
+        return {
+          ok: true,
+          value: { alias, name: `specter-${alias}`, removed: true as const, problems: [] },
+        }
+      },
+    },
     ...over,
   })
 }

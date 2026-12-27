@@ -23,7 +23,20 @@
         "other": "personal",
         "code": "CURSOR_INVALID"
       }
-    ]
+    ],
+    "ownerSwap": {
+      "method": "events_list",
+      "account": "work",
+      "previousOwner": "unverified:specter-team-key",
+      "nextOwner": "unverified:specter-team-key-swapped",
+      "code": "CURSOR_INVALID"
+    },
+    "isolation": {
+      "method": "events_list",
+      "first": "work",
+      "second": "personal",
+      "isolated": true
+    }
   },
   "sources": {
     "specter.saved": {
@@ -178,7 +191,7 @@
     "emitted": [],
     "status": {
       "name": "specter",
-      "version": "0.0.0-beta.2",
+      "version": "0.0.0-beta.3",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -202,6 +215,12 @@
   },
   "rpc": {
     "inputs": {
+      "accounts_add": {
+        "alias": "a0123456789ab"
+      },
+      "accounts_remove": {
+        "alias": "a0123456789ab"
+      },
       "events_list": {
         "source": "saved",
         "scope": {

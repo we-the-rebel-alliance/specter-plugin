@@ -71,8 +71,8 @@ export const TEAM_INTEGRATION_ID = "specter-team"
 export const TEAM_KEY_LABEL = "Specter team API key"
 
 /** The MCP server config: Specter's own server, one sign-in per alias. */
-export function mcpServerConfig(): { readonly type: "remote"; readonly url: string } {
-  return { type: "remote", url: MCP_URL }
+export function mcpServerConfig(oauth?: Readonly<Record<string, unknown>>): { readonly type: "remote"; readonly url: string; readonly oauth?: Readonly<Record<string, unknown>> } {
+  return oauth === undefined ? { type: "remote", url: MCP_URL } : { type: "remote", url: MCP_URL, oauth }
 }
 
 /**

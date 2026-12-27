@@ -26,7 +26,7 @@ no write of its own; Specter's undeclared MCP tools ask freshly on every call (e
 
 ## Publishes
 
-A GitHub Release for each annotated `v<version>` tag on a `master` commit whose CI passed, such as `v0.0.0-beta.2`. The
+A GitHub Release for each annotated `v<version>` tag on a `master` commit whose CI passed, such as `v0.0.0-beta.3`. The
 release carries the package tarball with the committed `dist/index.js`,
 the two skills and the assets, the conformance report and `SHA256SUMS`. Nothing is published to npm: a consumer pins the tag.
 
@@ -37,8 +37,8 @@ cost without units.
 
 ## Consumes
 
-- `plugin-contract` `v0.0.0-beta.3`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
-  commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+- `plugin-contract` `v0.0.0-beta.4`, the version `package.json` pins over `git+https`, resolved in `package-lock.json` at
+  commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
 - OpenCode's public `@opencode/plugin` 2.6.7 API, pinned exactly in `package.json` together with `@opencode/sdk` and
   `@opencode/client`.
 - Specter's REST API v1 at `https://app.tryspecter.com/api/v1`, and Specter's hosted MCP server at

@@ -2,7 +2,7 @@
 // typo cannot leave the plugin more open than the person meant. `access` and `accounts` are the contract modules' own
 // (they refuse their invalid values); this file covers the plugin-specific ones, reserved aliases and unknown keys.
 /** The options the manifest declares, and nothing else. */
-const KNOWN_OPTIONS = new Set(["access", "accounts", "allowUntestedHost", "requestTimeoutMs"])
+const KNOWN_OPTIONS = new Set(["access", "accounts", "allowUntestedHost", "oauth", "requestTimeoutMs"])
 /** Aliases reserved for separate integrations so an MCP server never collides with them. */
 const RESERVED_ALIASES = new Set(["team"])
 /** The `requestTimeoutMs` bounds, as the manifest's options schema declares them. */

@@ -134,4 +134,25 @@ describe("the status path's account events", () => {
       }
     }
   })
+
+  test("an unknown MCP server state reports error without throwing or breaking sibling accounts", async () => {
+    const before = events().length
+    const handlers = inventedHandlers({
+      servers: async () => [
+        { name: "specter-work", state: "mystery_state" as ServerView["state"] },
+        { name: "specter-personal", state: "connected" },
+      ],
+    })
+    const answer = (await handlers["status"]!.run({}, inventedCall("work"))) as {
+      state: string
+      nextStep: string | null
+      accounts: { alias: string; state: string; reason?: string }[]
+    }
+    expect(answer.state).toBe("ready")
+    expect(answer.accounts).toEqual([
+      expect.objectContaining({ alias: "work", state: "error", reason: "OpenCode reported an unknown MCP server state." }),
+      expect.objectContaining({ alias: "personal", state: "ready" }),
+    ])
+    expect(events().slice(before)).toEqual([{ type: "account.signed_in@1", account: "personal", state: "ready" }])
+  })
 })

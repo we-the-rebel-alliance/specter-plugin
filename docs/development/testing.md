@@ -44,8 +44,8 @@ must pass. Never commit a real company, person, key or token.
 ## The contract pin
 
 `package.json` pins the contract to
-`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3`, and `package-lock.json` resolves it
-over `git+https` at commit `adf52f959f68bab604d8a28c457f7d60a1517986`, so a fresh `npm ci` needs no SSH key. Move the pin only to the reviewed release tag; never follow a
+`git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4`, and `package-lock.json` resolves it
+over `git+https` at commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`, so a fresh `npm ci` needs no SSH key. Move the pin only to the reviewed release tag; never follow a
 branch, and never copy a contract module into this repository.
 
 ## Contributing

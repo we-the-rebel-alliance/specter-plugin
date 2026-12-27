@@ -16,6 +16,16 @@
         "class": "read",
         "accounts": "none"
       },
+      "accounts_add": {
+        "class": "admin",
+        "effect": "ask",
+        "accounts": "none"
+      },
+      "accounts_remove": {
+        "class": "admin",
+        "effect": "ask",
+        "accounts": "none"
+      },
       "probe": {
         "class": "read",
         "accounts": "optional",
@@ -84,6 +94,12 @@
   "positive": {
     "status": {},
     "accounts_list": {},
+    "accounts_add": {
+      "alias": "a0123456789ab"
+    },
+    "accounts_remove": {
+      "alias": "a0123456789ab"
+    },
     "probe": {
       "account": "work",
       "source": "saved"
@@ -125,6 +141,22 @@
         "input": {
           "extra": true
         },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "accounts_add": [
+      {
+        "input": {
+          "alias": "Bad Alias!"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "accounts_remove": [
+      {
+        "input": {},
         "code": "INPUT_INVALID",
         "rpcCode": "rpc.invalid_input"
       }

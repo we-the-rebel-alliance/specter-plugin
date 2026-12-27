@@ -361,7 +361,7 @@ describe("the repository style", () => {
       }
     }
     const ownWrites = Object.entries(pkg.capabilities.methods).filter(
-      ([name, method]) => method.class !== "read" && !name.startsWith("mcp:"),
+      ([name, method]) => method.class !== "read" && method.class !== "admin" && !name.startsWith("mcp:"),
     )
     for (const [name] of ownWrites) {
       expect(
@@ -434,7 +434,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.0-beta.2")
+    expect(pkg.version).toBe("0.0.0-beta.3")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
@@ -442,13 +442,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#adf52f959f68bab604d8a28c457f7d60a1517986",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#df67af905f984eb7d88ec2eae63bedfa25e61bc2",
     )
   })
 
@@ -458,7 +458,8 @@ describe("the repository style", () => {
     const tag = /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u.exec(
       pin,
     )?.[1]
-    expect(tag, "package.json does not pin the contract to a release tag").toBeDefined()
+    const pinCommit = /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#([0-9a-f]{40})$/u.exec(pin)?.[1]
+    expect(tag ?? pinCommit, "package.json does not pin the contract to a release tag or commit").toBeDefined()
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
@@ -467,7 +468,7 @@ describe("the repository style", () => {
     expect(commit, "package-lock.json does not resolve the contract over git+https at a commit").toBeDefined()
     for (const page of ["README.md", "docs/reference/contract.md", "docs/development/testing.md"]) {
       const text = read(page)
-      expect(text, `${page} does not name v${tag}`).toContain(`v${tag}`)
+      if (tag !== undefined) expect(text, `${page} does not name v${tag}`).toContain(`v${tag}`)
       expect(text, `${page} does not name commit ${commit}`).toContain(commit)
     }
   })

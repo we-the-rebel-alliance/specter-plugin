@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` `v0.0.0-beta.4`, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`, over
+  `git+https://`.
+- **OAuth options:** accepts `options.oauth` with `redirectUri` and optional `clientId`, and passes only `redirectUri`
+  to OpenCode because Specter uses dynamic client registration (`client_id` is omitted).
+- **Quiet skills:** gates skill registration on a connected account with `createQuietSurface` and
+  `hasConnectedAccount`, updating on status changes and disposing on teardown.
+- **Dynamic accounts:** adds `accounts_add` and `accounts_remove` (`class: "admin"`, `effect: "ask"`,
+  `accounts: "none"`) backed by `createDynamicAccountsManager`, returning unwrapped account slot results and throwing
+  `SourceError` on failure.
+- **Conformance:** adds `ownerSwap` and `isolation` cases to the conformance fixture and tests.
+- **Status handling:** maps unknown MCP server states to an error state without breaking sibling accounts.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
