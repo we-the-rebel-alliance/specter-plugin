@@ -24,7 +24,7 @@ Ask before a change. A read that spends credits asks every time, at every level:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.2",
       "options": { "access": "ask-changes", "requestTimeoutMs": 60000 }
     }
   ]
@@ -37,7 +37,7 @@ Two accounts, each signed in separately in `/mcps`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.1",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.2",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

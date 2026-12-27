@@ -100,7 +100,7 @@ describe("the plugin in a host", () => {
           { alias: "personal", state: "needs_sign_in" },
         ],
         unguardedAgents: [],
-        nextStep: "Sign in to the account that needs it, then read status again.",
+        nextStep: "Open /mcps, choose specter-work and sign in, or run: opencode mcp auth specter-work",
       })
       // The rules are generated per alias for the plugin's own methods, and paid reads ask.
       const rules = (await agentRules(host)).get("build") ?? []

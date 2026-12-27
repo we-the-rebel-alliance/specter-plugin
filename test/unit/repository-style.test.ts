@@ -59,7 +59,7 @@ const METADATA = ["mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"] 
 
 /** The organisation's reusable workflows, the ref the plugin CI tracks and the previous pinned plugin release. */
 const REUSABLE = "we-the-rebel-alliance/.github/.github/workflows"
-const RELEASE_PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+const RELEASE_PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 
 /** The release tag a package version names: v<version>. */
 function releaseTag(version: string): string {
@@ -434,7 +434,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.0-beta.1")
+    expect(pkg.version).toBe("0.0.0-beta.2")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)
@@ -442,13 +442,13 @@ describe("the repository style", () => {
     expect(description.endsWith("."), "the description ends with a full stop").toBe(false)
     expect(description).not.toContain("\u2014")
     expect(pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"]).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
     )
     const lock = JSON.parse(read("package-lock.json")) as {
       readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
     }
     expect(lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved).toBe(
-      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#e6eb2d0715665d27fbe5f921171c5de224d2c3bd",
+      "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#adf52f959f68bab604d8a28c457f7d60a1517986",
     )
   })
 
