@@ -14,6 +14,7 @@ from loading with `OPTIONS_INVALID`, which names the option, so a typo cannot le
 | `accounts` | object | none | One profile per account alias. Each alias signs in to Specter's MCP server separately, in /mcps. |
 | `oauth` | object | none | Optional OAuth return address and client ID metadata document URL supplied by the host. When clientId is configured, both client_id and redirect_uri are sent to OpenCode. |
 | `allowUntestedHost` | boolean | `false` | Reserved. The beta supports OpenCode 2.6.7; any other release starts and reports untested status. |
+| `dailyCreditLimit` | integer | `150` | Maximum Specter credits per account and UTC day for specter.saved. |
 | `requestTimeoutMs` | integer | `30000` | How long one request to Specter's REST API may take, in milliseconds. |
 <!-- /generated:configuration -->
 
@@ -25,7 +26,7 @@ Ask before a change. A read that spends credits asks every time, at every level:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5",
       "options": { "access": "ask-changes", "requestTimeoutMs": 60000 }
     }
   ]
@@ -38,7 +39,7 @@ Two accounts, each signed in separately in `/mcps`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

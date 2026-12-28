@@ -6,6 +6,7 @@ import { Plugin } from "@opencode/plugin"
 import { createQuietSurface, hasConnectedAccount, type QuietSurface } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register, type HostRegistration } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountDetailsFor, registerSpecterAccounts } from "./accounts.js"
+import { createDailyCreditBudget } from "./daily-limit.js"
 import { createHandlers, type ServerView } from "./handlers/index.js"
 import { withSpendDisclosure, type PermissionRequestLike, type SpendAuthority } from "./handlers/spend.js"
 import { manifest, version } from "./manifest.js"
@@ -39,7 +40,8 @@ export default Plugin.define({
   async setup(ctx, hostRegister?: HostRegistration["register"]) {
     assertHost(ctx, manifest)
     const options = ctx.options as Readonly<Record<string, unknown>>
-    const { requestTimeoutMs } = readOptions(options)
+    const { requestTimeoutMs, dailyCreditLimit } = readOptions(options)
+    const dailyBudget = createDailyCreditBudget({ storage: ctx.storage, limit: dailyCreditLimit })
 
     let skillSurface: QuietSurface | undefined
     const accounts = await registerSpecterAccounts(ctx, manifest, options, {
@@ -89,6 +91,7 @@ export default Plugin.define({
         },
         accountDetails: (alias) => accountDetailsFor(ctx, alias),
         spendAuthority,
+        dailyBudget,
       })
       const registration = await (hostRegister ?? register)(registerContext, manifest, handlers, {
         telemetry: { version },

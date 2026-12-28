@@ -2,6 +2,7 @@
 import type { AccountProfile, AccountStatus, DynamicAccountsManager } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { AccountListEntry } from "../accounts.js"
+import type { DailyCreditBudget } from "../daily-limit.js"
 import type { SpecterProvider } from "../provider/specter.js"
 import type { SpendAuthority } from "./spend.js"
 
@@ -37,4 +38,8 @@ export interface HandlerDeps {
   readonly accountDetails?: ((alias: string) => Promise<AccountListEntry>) | undefined
   /** Stock OpenCode discloses unknown credits and asks fresh; a hosted path keeps the USD requirement. */
   readonly spendAuthority?: SpendAuthority | undefined
+  /** Persisted per-account UTC-day credit budget for `specter.saved`. */
+  readonly dailyBudget?: DailyCreditBudget | undefined
+  /** Optional clock override for tests. */
+  readonly now?: (() => number) | undefined
 }

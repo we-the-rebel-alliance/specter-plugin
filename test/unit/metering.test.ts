@@ -37,6 +37,7 @@ describe("specter metered declaration", () => {
     const source = manifest.sources[0]!
     expect(source.cost).toEqual({ class: "metered" })
     expect(source.cost.units).toBeUndefined()
+    expect(source.dailyLimit).toEqual({ limit: 150, unit: "credit" })
     expect(JSON.stringify(source.cost)).not.toContain("free")
     expect(JSON.stringify(source.cost)).not.toContain("usd")
     const compiled = compileReadPolicySource(source)

@@ -121,7 +121,7 @@ describe("accounts wiring", () => {
     const wiring: SpecterAccountsWiring = await registerSpecterAccounts(ctx, manifest, { accounts: { work: {}, personal: {} } })
     try {
       expect([...servers.keys()].sort()).toEqual(["specter-personal", "specter-work"])
-      expect(servers.get("specter-work")).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp", oauth: {} })
+      expect(servers.get("specter-work")).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp", oauth: {}, timeout: { execution: 120_000 } })
       expect(integrations.has(TEAM_INTEGRATION_ID)).toBe(true)
       expect(integrations.has("specter")).toBe(false)
       expect(integrations.get(TEAM_INTEGRATION_ID)?.name).toBe(TEAM_KEY_LABEL)
