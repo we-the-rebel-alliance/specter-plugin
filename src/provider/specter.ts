@@ -70,9 +70,18 @@ export const TEAM_INTEGRATION_ID = "specter-team"
 /** The label of the integration's one method, as /connect shows it. */
 export const TEAM_KEY_LABEL = "Specter team API key"
 
+/** Hard execution deadline in milliseconds for each vendor MCP tool call. */
+const EXECUTION_TIMEOUT_MS = 120_000
+
 /** The MCP server config: Specter's own server, one sign-in per alias. */
-export function mcpServerConfig(oauth?: Readonly<Record<string, unknown>>): { readonly type: "remote"; readonly url: string; readonly oauth?: Readonly<Record<string, unknown>> } {
-  return oauth === undefined ? { type: "remote", url: MCP_URL } : { type: "remote", url: MCP_URL, oauth }
+export function mcpServerConfig(oauth?: Readonly<Record<string, unknown>>): {
+  readonly type: "remote"
+  readonly url: string
+  readonly oauth?: Readonly<Record<string, unknown>>
+  readonly timeout: { readonly execution: number }
+} {
+  const timeout = { execution: EXECUTION_TIMEOUT_MS }
+  return oauth === undefined ? { type: "remote", url: MCP_URL, timeout } : { type: "remote", url: MCP_URL, oauth, timeout }
 }
 
 /**

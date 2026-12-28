@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.8`, commit `e8a2dbce6b531a683e8015b1d7c0f1b91029b831`, and rebuilds `dist/index.js`.
+- **Daily credit limit:** declares `dailyLimit: { limit: 150, unit: "credit" }` on `specter.saved` with a persisted per-account UTC-day credit counter configurable via `options.dailyCreditLimit` (`1`–`1000000`, default `150`). Billable `events_list` pages atomically reserve their worst-case credit bound before dispatch, reconcile unused credits back into the same UTC day when the page returns, retain the reservation on uncertain post-dispatch failures, return `RATE_LIMITED` with `retryAfterSec` to `00:00 UTC` when exhausted, and fail closed with `UNAVAILABLE` if storage fails.
+- **Execution timeout:** sets a 120-second `timeout.execution` limit (`EXECUTION_TIMEOUT_MS = 120_000`) on every registered Specter MCP server.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.

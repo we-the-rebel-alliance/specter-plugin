@@ -105,7 +105,7 @@ describe("the plugin in a host", () => {
       const rules = (await agentRules(host)).get("build") ?? []
       expect(rules.some((rule) => rule.action === "specter-work_*" || rule.action === "specter-personal_*")).toBe(false)
       expect(rules).toContainEqual({ action: "specter.get_company", resource: "*", effect: "ask" })
-      expect(rules).toContainEqual({ action: "specter.list_saved_searches", resource: "*", effect: "allow" })
+      expect(rules.filter((rule) => rule.action === "*" || rule.action === "specter.list_saved_searches").at(-1)?.effect).toBe("allow")
       // Status makes no upstream call.
       expect(host.fake.requests.filter((request) => request.path.startsWith("/api/"))).toEqual([])
       expect(JSON.stringify(answer.output)).not.toContain(TEAM_KEY)

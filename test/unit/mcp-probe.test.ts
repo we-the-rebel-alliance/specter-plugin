@@ -8,7 +8,7 @@ import { mcpServerConfig } from "../../src/provider/specter.js"
 describe("Specter's MCP server probe", () => {
   test("declares no protocol, so OpenCode probes it with server/discover first", () => {
     const config = mcpServerConfig()
-    expect(config).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp" })
+    expect(config).toEqual({ type: "remote", url: "https://mcp.tryspecter.com/mcp", timeout: { execution: 120_000 } })
     expect("protocol" in config).toBe(false)
   })
 
