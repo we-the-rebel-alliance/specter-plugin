@@ -39,25 +39,26 @@ plugin-contract · MCP · OpenMono docs
 Specter is deal data for venture and growth firms: company profiles, company IDs resolved from a domain, and the saved
 company searches a team keeps. This plugin connects an OpenCode agent to it. Specter's own hosted MCP server is
 registered once per account alias and holds each person's sign-in; the plugin's own tools use the team's Specter API key
-for free company and saved-search reads and for the three credit-spending reads. On stock OpenCode each paid read asks
-freshly with `metadata: { required: true, input }`, discloses `price unknown: unit credits, limit <credits>` and never
-invents a USD amount; a hosted path keeps the strict finite USD requirement. It is for a person at a firm that uses
-Specter who wants that data in their agent's hands. Several accounts can be signed in at once, one per alias. It is
-unofficial: not affiliated with Specter, and not endorsed by it.
+for free company and saved-search reads and for the credit-spending reads. Permissions are allow-by-default under
+`access: "all"`; a paid read discloses `price unknown: unit credits, limit <credits>` on any permission ask through
+`metadata: { required: true, input }` and never invents a USD amount. A hosted path keeps the strict finite USD
+requirement, and OpenCode `ask` or `deny` rules always apply. It is for a person at a firm that uses Specter who wants
+that data in their agent's hands. Several accounts can be signed in at once, one per alias. It is unofficial: not
+affiliated with Specter, and not endorsed by it.
 
 ## What it does
 
 - Resolve 1 to 50 company domains to Specter company IDs, free, with at most five matches a domain.
-- Read a company's profile by its Specter ID, and page through one saved company search's matches: both paid reads run
-  on stock OpenCode after a fresh forced question naming the unknown-price credit bound, and stay refused on a hosted
-  path without independently verified finite USD proof.
-- List the saved company searches shared with the API, as `{ id, label }`, to choose the one a feed reads.
+- Read a company's profile by its Specter ID, page through one saved company search's matches, and read a saved
+  search's first matches as a table snapshot: these paid reads disclose an unknown-price credit bound on any permission
+  ask and stay refused on a hosted path without independently verified finite USD proof.
+- List the saved company searches shared with the API, as `{ id, label }`, and as the `specter.saved-searches` table
+  snapshot, to choose the one a feed reads.
 - Follow the companies Specter adds to one saved search as a cursor-based feed; uncharged gap pages make no provider
-  read, and billable pages run on stock OpenCode after the same fresh forced question with an unknown-price credit
-  bound, at most 30 credits per call.
+  read, and billable pages are bounded at 30 credits per call.
 - Register Specter's hosted MCP server once per account alias for per-person OAuth; Specter's MCP tools are not declared
-  in the manifest, so every call asks freshly (even under `allow *`), `read-only` refuses them, and calls past the daily
-  free allowance may spend team credits or change data.
+  in the manifest. Under allow-by-default `access: "all"` they follow OpenCode's permission rules, `ask-changes` asks
+  freshly, `read-only` refuses them, and calls past the daily free allowance may spend team credits or change data.
 - Report each alias's state and the one next step with `status`, list configured aliases with `accounts_list`, and read the team key's owner with `probe`.
 
 ## Contract
@@ -68,13 +69,13 @@ unofficial: not affiliated with Specter, and not endorsed by it.
 - **Not for:** Specter's own service, data or MCP catalogue: Specter owns and holds them. Not for the plugin plumbing:
   `plugin-contract` holds the manifest, register and accounts. Not for the agent host: OpenCode runs it. The plugin adds
   no write of its own.
-- **Publishes:** a GitHub Release for each tag, such as `v0.0.0-beta.5`: the package tarball with the committed `dist/index.js`, the
+- **Publishes:** a GitHub Release for each tag, such as `v0.0.8`: the package tarball with the committed `dist/index.js`, the
   skills and the assets, plus the conformance report and `SHA256SUMS`. The manifest is at plugin-contract wire version
   2, targeting OpenCode 2.6.7 with `tested` empty pending stock binary proof; other releases start and report untested
   status. Nothing is published to npm.
-- **Consumes:** `plugin-contract` `v0.0.0-beta.8`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.8`
-  and resolved in `package-lock.json` over `git+https` at commit `e8a2dbce6b531a683e8015b1d7c0f1b91029b831`; the
-  OpenCode public plugin API, targeting the beta release 2.6.7; Specter's REST API v1 at
+- **Consumes:** `plugin-contract` `v0.8.3`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3`
+  and resolved in `package-lock.json` over `git+https` at commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`; the
+  OpenCode public plugin API, targeting 2.6.7; Specter's REST API v1 at
   `https://app.tryspecter.com/api/v1` and its hosted MCP server at `https://mcp.tryspecter.com/mcp`.
 - **Run by:** the OpenCode hosts that install it: a team's host, and a person's own OpenCode, each from a release tag.
   `deploy` does not run it.
@@ -83,37 +84,45 @@ unofficial: not affiliated with Specter, and not endorsed by it.
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/e8a2dbce6b531a683e8015b1d7c0f1b91029b831/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/cccf84a31421717b335bde9f7d06bf86e5a863ec/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
 - **Per-alias MCP sign-in.** Specter's hosted MCP server is registered once per alias under `specter` or
   `specter-<alias>`, and OpenCode holds each person's OAuth session. The plugin declares its own methods; Specter's
-  undeclared MCP tools ask freshly on every call (even under `allow *`), are refused under `read-only`, and may change
-  data or spend team credits past the daily free allowance.
+  undeclared MCP tools follow OpenCode's rules under allow-by-default `access: "all"`, `ask-changes` asks freshly,
+  `read-only` refuses them, and they may change data or spend team credits past the daily free allowance.
 - **The team key is not an account.** It is separate from every person's sign-in, read at call time, and sent only in
   the `X-API-Key` header to Specter's REST API: never in a status line, a log line or a result. Its hash is never used
   as a provider identifier; the probe owner is the static unverified label `unverified:specter-team-key` with
   `verified: false`.
 - **One account per alias.** `specter` for `default` and `specter-<alias>` for the others, each with its own OAuth, so
   two people or two firms stay apart.
-- **Credits are metered with an unknown price.** The `specter.saved` source is `metered` without units, never `free`.
-  `get_company`, `saved_search_results` and `events_list` keep `effect: ask` and ask freshly with
-  `metadata: { required: true, input }` and no saved answer, naming `price unknown: unit credits, limit <credits>`.
-  The credit bounds are 1 for `get_company`, `limit` (1 to 100) for `saved_search_results` and at most 30 per call for
-  `events_list`. Stock OpenCode runs them and reports measured credits with no dollar price; a hosted path keeps the
-  strict requirement for an independently verified finite USD ceiling and refuses before dispatch without it. Configured
-  credit ceilings still refuse over-bound calls, and an expired cursor's uncharged gap page still makes no provider read.
+- **Credits are metered with an unknown price.** The `specter.saved` and `specter.companies` sources are `metered`
+  without units, never `free`. `get_company`, `saved_search_results`, `events_list` and `companies_snapshot` keep
+  `effect: ask` and name `price unknown: unit credits, limit <credits>` on any permission ask through
+  `metadata: { required: true, input }` with no saved answer. The credit bounds are 1 for `get_company`, `limit`
+  (1 to 100) for `saved_search_results` and `companies_snapshot`, and at most 30 per call for `events_list`. Stock
+  OpenCode runs allowed calls and reports measured credits with no dollar price; a hosted path keeps the strict
+  requirement for an independently verified finite USD ceiling and refuses before dispatch without it. Configured
+  credit ceilings still refuse over-bound calls, the daily credit limit covers `specter.saved` and `specter.companies`,
+  and an expired cursor's uncharged gap page still makes no provider read.
+- **Allow-by-default permissions.** Under `access: "all"` every non-denied method runs without a forced prompt;
+  `ask-changes` asks before mutating methods and `read-only` denies them. The plugin's own mutating methods are the two
+  account-slot admins `accounts_add` and `accounts_remove`; add an OpenCode `ask` or `deny` rule for a paid read when
+  you want one to prompt or be refused. A method's `effect: "deny"` and any user rule always apply.
 - **What works on stock OpenCode.** `status`, `accounts_list`, `probe`, `search_companies`, `list_saved_searches`,
-  `get_company`, `saved_search_results` and `events_list` work on stock OpenCode under the contract's fresh forced
-  questions and validation. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`) and are
-  refused under `read-only`; treat every one of them as a possible change or deletion that may spend team credits past
-  the daily free allowance.
-- **A cursor-based feed.** A cursor is bound to plugin, source, account alias, saved-search id and the team key's
-  non-secret binding tag, and Specter's 60-day window answers one `gap` rather than inventing history it no longer
-  keeps. The source is personal (`private: true`), category `work`, requires one canonical decimal safe-integer
-  saved-search id, and advertises no signal: it is pull only.
+  `saved_searches_snapshot`, `get_company`, `saved_search_results`, `companies_snapshot` and `events_list` work on stock
+  OpenCode under the contract's validation and permission rules. Specter's undeclared MCP tools follow OpenCode's rules
+  under `access: "all"`, ask freshly under `ask-changes` and are refused under `read-only`; treat every one of them as
+  a possible change or deletion that may spend team credits past the daily free allowance.
+- **A cursor-based feed and two snapshots.** A cursor is bound to plugin, source, account alias, saved-search id and
+  the team key's non-secret binding tag, and Specter's 60-day window answers one `gap` rather than inventing history it
+  no longer keeps. The events source is personal (`private: true`), category `work`, requires one canonical decimal
+  safe-integer saved-search id, and advertises no signal: it is pull only. `specter.saved-searches` and
+  `specter.companies` are the contract's `table` snapshots; `specter.companies` is metered, scoped to one saved search,
+  and bounded by the daily credit limit.
 - **No runtime dependencies.** The built entry is committed, so an install needs no build step.
 - **Provider text is data.** Every answer is marked `trust: "untrusted"`, and a company name never chooses the next
   tool.
@@ -123,7 +132,7 @@ The host chooses an available account method and verifies the selected account a
 
 ```sh
 # install the plugin, then restart OpenCode
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.8
 
 # in OpenCode: /connect, choose "Specter team API key", then /mcps and sign in to specter
 # then ask: "Which companies did we add to the saved search Portfolio watch last week?"
@@ -194,6 +203,8 @@ The tables below are generated from the manifest in `package.json`.
 | `search_companies` | read | none | `companies.resolve` |
 | `get_company` | read | none | `companies.get` |
 | `list_saved_searches` | read | none | `searches.list` |
+| `saved_searches_snapshot` | read | optional | `searches.list` |
+| `companies_snapshot` | read | optional | `searches.companies.results` |
 | `saved_search_results` | read | none | `searches.companies.results` |
 
 ### Sources
@@ -201,6 +212,8 @@ The tables below are generated from the manifest in `package.json`.
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `specter.saved` | events | `x-specter/company` | `events_list` | work | true | `searches.companies.results` | metered |
+| `specter.saved-searches` | snapshot | `table` | `saved_searches_snapshot` | work | true | `searches.list` | free |
+| `specter.companies` | snapshot | `table` | `companies_snapshot` | work | true | `searches.companies.results` | metered |
 
 ### Actions
 
@@ -232,6 +245,7 @@ None.
 | `TOO_LARGE` | the answer is larger than the source's maxBytes |
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
+| `NOT_FOUND` | the requested item does not exist |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |

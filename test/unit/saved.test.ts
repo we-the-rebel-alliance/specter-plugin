@@ -135,6 +135,21 @@ describe("the saved-search feed", () => {
     expect(max.scope).toEqual({ search: "9007199254740991" })
   })
 
+  test("a read without scope answers an empty, uncharged page and makes no provider read", async () => {
+    let reads = 0
+    const page = await listEvents({ source: "saved", since: "2020-01-01T00:00:00.000Z" }, { open: open(paged([], () => reads++)), now: FIXED_NOW, account: "work" })
+    expect(page.events).toEqual([])
+    expect(page.more).toBe(false)
+    expect(page.cost).toEqual({ units: [{ per: "company", count: 0 }] })
+    expect(page.cursor).toEqual(expect.any(String))
+    expect(page.scope).toBeUndefined()
+    expect(reads).toBe(0)
+    const continued = await listEvents({ source: "saved", cursor: page.cursor }, { open: open(paged([], () => reads++)), now: FIXED_NOW, account: "work" })
+    expect(continued.events).toEqual([])
+    expect(reads).toBe(0)
+    await expect(listEvents({ source: "saved", scope: { search: SEARCHES.work }, cursor: page.cursor }, { open: open(savedRead()), now: FIXED_NOW, account: "work" })).rejects.toMatchObject({ code: "CURSOR_INVALID" })
+  })
+
   test("a provider failure is the contract's refusal", async () => {
     const read: Read = async () => ({ ok: false, status: 401, truncated: false, error: { errorCode: "API_KEY_NOT_VALID" }, attempts: 1, trust: { specterContent: "untrusted" } })
     await expect(listEvents(firstInput, { open: open(read), now: FIXED_NOW, account: "default" })).rejects.toMatchObject({ code: "NEEDS_SIGN_IN" })

@@ -4,14 +4,14 @@ For agents working in this repository. Read it fully before changing anything. T
 
 ## What this plugin is
 
-`@we-the-rebel-alliance/specter-plugin` connects OpenCode to Specter's deal data. It registers Specter's hosted MCP server once per account alias (OpenCode's OAuth, per person) and adds the plugin's own REST methods on the team's API key: company lookups, saved searches, and the `specter.saved` events feed of companies added to one saved company search. It writes nothing to Specter and emits no bus events. The manifest declares the plugin's own methods and gives each alias its Specter MCP server sign-in.
+`@we-the-rebel-alliance/specter-plugin` connects OpenCode to Specter's deal data. It registers Specter's hosted MCP server once per account alias (OpenCode's OAuth, per person) and adds the plugin's own REST methods on the team's API key: company lookups, saved searches, the `specter.saved` events feed of companies added to one saved company search, and the `specter.saved-searches` and `specter.companies` table snapshots. It writes nothing to Specter and emits no bus events. The manifest declares the plugin's own methods and gives each alias its Specter MCP server sign-in.
 
 ## Names
 
 | Thing | Value |
 |---|---|
 | Plugin id, tool namespace, RPC id | `specter` |
-| Capability ids | `specter.saved` |
+| Capability ids | `specter.saved`, `specter.saved-searches`, `specter.companies` |
 | Accounts | `mcp`: `specter` for `default`, `specter-<alias>` for others |
 | Team key integration | `specter-team` (not an account) |
 | Permission actions | `specter.<method>`, on resources `<alias>:<operation>` |
@@ -54,7 +54,7 @@ There are no shared kit scripts beyond `scripts/check-kit.mjs`, which runs `plug
 ## Rules
 
 1. **The manifest is the source of truth.** Add or change a method, source or action in `package.json` `capabilities` first, then its handler, then its tests. Never register a tool by hand: `contract.register` does it.
-2. **Every method takes the account** when it signs in to the provider; never assume `default`. The four REST tools, `status` and `accounts_list` are `accounts: none`; `events_list` and `probe` are `accounts: optional`. Alias `team` is reserved for `specter-team`, and the team key is never a person's account. A key hash is not a verified user and is never used as a provider identifier; `probe` answers the static unverified owner `unverified:specter-team-key` with `verified: false`.
+2. **Every method takes the account** when it signs in to the provider; never assume `default`. The four REST tools (`search_companies`, `get_company`, `list_saved_searches`, `saved_search_results`), `status`, `accounts_list`, `accounts_add` and `accounts_remove` are `accounts: none`; `events_list`, `probe`, `saved_searches_snapshot` and `companies_snapshot` are `accounts: optional`. Alias `team` is reserved for `specter-team`, and the team key is never a person's account. A key hash is not a verified user and is never used as a provider identifier; `probe` answers the static unverified owner `unverified:specter-team-key` with `verified: false`.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`; in doubt, choose the stricter class. The manifest declares the plugin's own methods; Specter's MCP server tools follow OpenCode's own permission settings. The supported MCP functionality is person-bound sign-in per alias through the contract's accounts module.
 4. **Writes plan, then commit.** The plugin has no writes; do not add a `read` method that writes.
 5. **Errors** read `CODE: What happened. Next step: What to do.` Use the contract's codes; add a plugin code only in the manifest's table.

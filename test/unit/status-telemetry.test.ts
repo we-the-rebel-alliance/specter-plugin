@@ -148,7 +148,7 @@ describe("the status path's account events", () => {
       nextStep: string | null
       accounts: { alias: string; state: string; reason?: string }[]
     }
-    expect(answer.state).toBe("ready")
+    expect(answer.state).toBe("error")
     expect(answer.accounts).toEqual([
       expect.objectContaining({ alias: "work", state: "error", reason: "OpenCode reported an unknown MCP server state." }),
       expect.objectContaining({ alias: "personal", state: "ready" }),

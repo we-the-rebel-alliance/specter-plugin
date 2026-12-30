@@ -3,24 +3,24 @@
 ## What you need
 
 - **OpenCode 2.6.7.** The plugin supports and recommends exactly 2.6.7 and reports an untested host in `status` when it
-  runs on another release; `allowUntestedHost` is reserved and cannot override the report. The beta's `tested` list stays
+  runs on another release; `allowUntestedHost` is reserved and cannot override the report. The `tested` list stays
   empty until stock binary proof is recorded.
 - **A Specter seat** for Specter's MCP server sign-in. The sign-in is per person, held by OpenCode, and the plugin never
-  sees it. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`), are refused under
-  `read-only`, and may change data or spend team credits past the daily free allowance.
+  sees it. Specter's undeclared MCP tools follow OpenCode's permission rules under `access: "all"`, `ask-changes` asks
+  freshly, `read-only` refuses them, and they may change data or spend team credits past the daily free allowance.
 - **API access for the team**, for the plugin's own tools and the feed. The team's one key is in Specter's
-  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits. On stock OpenCode paid
-  reads ask freshly with an unknown-price credit bound before running; hosted paths refuse without verified USD proof.
+  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits. Paid reads disclose an
+  unknown-price credit bound on any permission ask; hosted paths refuse without verified USD proof.
 - **Node 24, and Bun 1.4 only to work on the plugin.** A consumer installs the committed `dist/index.js`, so no build
   step runs in OpenCode.
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.8
 ```
 
-`v0.0.0-beta.5` is a beta release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
+`v0.0.8` is a release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -41,7 +41,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

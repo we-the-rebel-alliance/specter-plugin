@@ -128,22 +128,25 @@ describe("the plugin's skills", () => {
     expect(disposed).toBe(true)
   })
 
-  test("shipped skills and README accurately describe stock-OpenCode paid reads and undeclared MCP tools", () => {
+  test("shipped skills and README accurately describe allow-by-default permissions, paid reads and snapshots", () => {
     const specter = readFileSync(join(ROOT, "skills", "specter", "SKILL.md"), "utf8")
     const write = readFileSync(join(ROOT, "skills", "specter-write", "SKILL.md"), "utf8")
     const readme = readFileSync(join(ROOT, "README.md"), "utf8")
 
     expect(specter).not.toMatch(/Refused before dispatch|billable pages are refused|After an approved ask, all three paid/i)
-    expect(specter).toMatch(/On stock OpenCode, each call asks freshly/)
+    expect(specter).not.toMatch(/every call asks freshly|asks freshly on every call/i)
+    expect(specter).toMatch(/allow-by-default/i)
+    expect(specter).toMatch(/saved_searches_snapshot/)
+    expect(specter).toMatch(/companies_snapshot/)
 
     for (const [name, body] of [
       ["skills/specter/SKILL.md", specter],
       ["skills/specter-write/SKILL.md", write],
       ["README.md", readme],
     ] as const) {
-      expect(body, name).not.toMatch(/follow OpenCode's(?: own)? permission settings/i)
-      expect(body, name).toMatch(/every call asks freshly|asks freshly on every call/i)
+      expect(body, name).toMatch(/allow-by-default|allow by default/i)
       expect(body, name).toMatch(/daily free allowance/i)
+      expect(body, name).not.toMatch(/every call asks freshly|asks freshly on every call/i)
     }
     expect(specter).toMatch(/possible change or deletion/i)
     expect(write).toMatch(/possible change or deletion/i)

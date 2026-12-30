@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.js"
+import { createDailyCreditBudget } from "../../src/daily-limit.js"
 import { isRfc3339DateTime } from "../../src/handlers/saved_search_results.js"
 import type { CompanyRecord } from "../../src/provider/companies.js"
 import { createProvider, keyTagOf, TEAM_INTEGRATION_ID, TEAM_KEY_LABEL, TEAM_KEY_OWNER } from "../../src/provider/specter.js"
 import { API_KEY_HEADER } from "../../src/provider/endpoints.js"
 import type { SpecterProvider } from "../../src/provider/specter.js"
 import { manifest, version } from "../../src/manifest.js"
-import { COMPANIES, INVENTED_KEY, OWNER, SAVED, SEARCHES } from "./helpers.js"
+import { COMPANIES, FIXED_NOW, INVENTED_KEY, OWNER, SAVED, SEARCHES } from "./helpers.js"
 
 const signal = new AbortController().signal
 
@@ -59,12 +60,13 @@ const deps = (provider: SpecterProvider = fakeProvider(), servers: () => Promise
   provider,
   servers,
   problems: () => [] as readonly string[],
+  now: () => FIXED_NOW,
 })
 
 describe("the handler table", () => {
   test("declares exactly the manifest's methods", () => {
     const handlers = createHandlers(deps())
-    expect(Object.keys(handlers).sort()).toEqual(["accounts_add", "accounts_list", "accounts_remove", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "search_companies", "status"])
+    expect(Object.keys(handlers).sort()).toEqual(["accounts_add", "accounts_list", "accounts_remove", "companies_snapshot", "events_list", "get_company", "list_saved_searches", "probe", "saved_search_results", "saved_searches_snapshot", "search_companies", "status"])
   })
 
   test("keeps every tool description single-line within 300 characters and the namespace within 400", () => {
@@ -204,6 +206,55 @@ describe("the handler table", () => {
     expect(isRfc3339DateTime("2026-02-29T09:00:00Z")).toBe(false)
     const schema = handlers["saved_search_results"]!.input as { properties?: { newResultsAfter?: { format?: string } } }
     expect(schema.properties?.newResultsAfter?.format).toBe("date-time")
+  })
+
+
+  test("the snapshot handlers answer contract tables and enforce their source and credit bounds", async () => {
+    const handlers = createHandlers(deps(fakeProvider()))
+    expect(await handlers["saved_searches_snapshot"]!.run({ source: "saved-searches" }, call("work"))).toEqual({
+      account: "work",
+      data: {
+        columns: [{ key: "id", label: "Id" }, { key: "label", label: "Label" }],
+        rows: [{ id: SEARCHES.work, label: "Bristol software (company, 2 new, 2 total)" }],
+        asOf: "2026-11-20T09:00:00.000Z",
+        rowCount: 1,
+        truncated: false,
+      },
+      asOf: "2026-11-20T09:00:00.000Z",
+      trust: "untrusted",
+    })
+    await expect(handlers["saved_searches_snapshot"]!.run({ source: "other" }, call("work"))).rejects.toMatchObject({ code: "SOURCE_UNKNOWN" })
+
+    const company = (await handlers["companies_snapshot"]!.run({ source: "companies", searchId: SEARCHES.work, limit: 25 }, call("work"))) as {
+      account: string
+      data: { rows: { id: string; name: string; website: string | null }[]; truncated: boolean }
+      cost: { units: { per: string; count: number }[] }
+      asOf: string
+      trust: string
+    }
+    expect(company.account).toBe("work")
+    expect(company.cost).toEqual({ units: [{ per: "company", count: 1 }] })
+    expect(company.data.rows).toEqual([expect.objectContaining({ id: "hedgehog-co", name: "Hedgehog Labs", website: "https://hedgehog.example" })])
+    expect(company.data.truncated).toBe(false)
+    expect(company.trust).toBe("untrusted")
+    await expect(handlers["companies_snapshot"]!.run({ source: "other", searchId: SEARCHES.work }, call("work"))).rejects.toMatchObject({ code: "SOURCE_UNKNOWN" })
+    await expect(handlers["companies_snapshot"]!.run({ source: "companies", searchId: "not-a-number" }, call("work"))).rejects.toMatchObject({ code: "INPUT_INVALID" })
+    await expect(handlers["companies_snapshot"]!.run({ source: "companies", searchId: SEARCHES.work, limit: 101 }, call("work"))).rejects.toMatchObject({ code: "INPUT_INVALID" })
+
+    const hosted = createHandlers({ ...deps(fakeProvider()), spendAuthority: "host" })
+    await expect(hosted["companies_snapshot"]!.run({ source: "companies", searchId: SEARCHES.work }, call("work"))).rejects.toMatchObject({
+      code: "BUDGET_EXCEEDED",
+      message: expect.stringContaining("up to 25 Specter credits"),
+    })
+    const budgeted = createHandlers({ ...deps(fakeProvider()), dailyBudget: createDailyCreditBudget({ limit: 1 }) })
+    await expect(budgeted["companies_snapshot"]!.run({ source: "companies", searchId: SEARCHES.work }, call("work"))).rejects.toMatchObject({ code: "RATE_LIMITED" })
+  })
+
+  test("probe accepts the snapshot sources and refuses an unknown source", async () => {
+    const handlers = createHandlers(deps())
+    expect(await handlers["probe"]!.run({ source: "saved-searches" }, call("work"))).toMatchObject({ source: "saved-searches", account: "work", owner })
+    expect(await handlers["probe"]!.run({ source: "companies" }, call("work"))).toMatchObject({ source: "companies", account: "work", owner })
+    await expect(handlers["probe"]!.run({ source: "gmail" }, call("work"))).rejects.toMatchObject({ code: "SOURCE_UNKNOWN" })
   })
 
   test("free tools answer their shapes and paid tools run with credit costs and no USD claim on stock OpenCode", async () => {

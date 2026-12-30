@@ -21,9 +21,11 @@ The full table of codes is generated from the contract into the
   60 days is `INPUT_INVALID`, not a cursor gap.
 - **`RATE_LIMITED`**: Specter's rate limit or the team's credit budget stopped the read. The error carries Specter's
   wait; wait for it rather than retrying in a loop.
-- **`TOO_LARGE`**: one event is larger than the source's `maxBytes`. Lower `limit`, or raise the source's `maxBytes`.
-- **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. Raise `options.access` or
-  approve a paid read's ask.
+- **`TOO_LARGE`**: one event, page or snapshot answer is larger than the source's `maxBytes`. Lower `limit`, or raise
+  the source's `maxBytes`.
+- **`PERMISSION_DENIED`**: the access level, a user OpenCode `ask` rule or an action grant refused the call. Permissions
+  are allow-by-default under `all`; `ask-changes` asks before mutating methods and `read-only` denies them. Approve the
+  ask or adjust the OpenCode rule for the action.
 - **`BUDGET_EXCEEDED`**: a hosted paid Specter read has no independently verified spend bound and credit-to-USD mapping
   (or a request exceeded a configured credit ceiling), so it was refused before any provider request and no credit was
   spent. Use the free reads or lower the request bound.
@@ -38,8 +40,8 @@ The full table of codes is generated from the contract into the
   Specter before any new paid read and do not retry automatically; otherwise read `status` before a free retry.
 - **`SCHEMA_VIOLATION`**: an answer does not keep the contract's shape, or a bundled `skills/<id>/SKILL.md` has invalid
   YAML, no name or description, or an empty body. The skill error names the file; fix it, then reload the plugin.
-- **`SOURCE_UNKNOWN`**: `events_list` or `probe` named a source this plugin does not have. Both serve `specter.saved`;
-  pass `"saved"`, or leave `source` out.
+- **`SOURCE_UNKNOWN`**: a method named a source this plugin does not have. The sources are `saved`, `saved-searches` and
+  `companies`; pass the method's own source, or leave `source` out where the method allows it.
 
 The rest of the table is not a call this plugin can answer. `PLAN_INVALID`, `PLAN_USED`, `GRANT_INVALID` and
 `SOURCE_DISABLED` belong to a plugin that writes, schedules or turns a source off; this one declares no action, no bus

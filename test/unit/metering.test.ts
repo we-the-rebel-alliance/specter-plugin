@@ -121,7 +121,7 @@ describe("paid production handlers on stock OpenCode and the hosted USD requirem
     expect(fetches()).toBe(0)
   })
 
-  test("stock OpenCode runs the three paid reads and reports measured credits with no USD claim", async () => {
+  test("stock OpenCode runs the paid reads and reports measured credits with no USD claim", async () => {
     const paths: string[] = []
     const provider = createProvider({
       key: noKey,
