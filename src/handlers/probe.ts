@@ -4,7 +4,7 @@
 import { PROBE_SCHEMA, probeResult } from "@we-the-rebel-alliance/plugin-contract/events"
 import { refuse } from "../provider/errors.js"
 import { SOURCE } from "../provider/saved.js"
-import { STRING } from "./schemas.js"
+import { COMPANIES_SOURCE, SAVED_SEARCHES_SOURCE, STRING } from "./schemas.js"
 import type { HandlerDeps } from "./types.js"
 
 export function createProbeHandler(deps: HandlerDeps) {
@@ -13,11 +13,12 @@ export function createProbeHandler(deps: HandlerDeps) {
     input: { type: "object", properties: { source: STRING }, additionalProperties: false },
     output: PROBE_SCHEMA,
     async run(input: Readonly<Record<string, unknown>>, call: { readonly account: string; readonly signal: AbortSignal }) {
-      if (input["source"] !== undefined && input["source"] !== SOURCE) {
-        refuse("SOURCE_UNKNOWN", `This plugin's saved-search source is "${SOURCE}"`, `Pass source "${SOURCE}", or leave it out.`)
+      const source = input["source"]
+      if (source !== undefined && source !== SOURCE && source !== SAVED_SEARCHES_SOURCE && source !== COMPANIES_SOURCE) {
+        refuse("SOURCE_UNKNOWN", `This plugin's sources are "${SOURCE}", "${SAVED_SEARCHES_SOURCE}" and "${COMPANIES_SOURCE}"`, `Pass one of those sources, or leave it out.`)
       }
       const owner = await deps.provider.owner(call.signal)
-      return probeResult({ source: SOURCE, account: call.account, owner })
+      return probeResult({ source: typeof source === "string" ? source : SOURCE, account: call.account, owner })
     },
   }
 }

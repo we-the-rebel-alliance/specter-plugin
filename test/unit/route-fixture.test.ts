@@ -74,6 +74,12 @@ describe("the route fixture and manifest", () => {
     expect(source?.maxBytes).toBeGreaterThan(0)
     expect(manifest.actions).toEqual([])
     expect(manifest.events).toEqual({})
+    expect(manifest.sources.map((entry) => entry.id)).toEqual(["specter.saved", "specter.saved-searches", "specter.companies"])
+    const savedSearches = manifest.sources[1]
+    expect(savedSearches).toMatchObject({ kind: "snapshot", output: "table", method: "saved_searches_snapshot", cost: { class: "free" }, private: true, category: "work" })
+    const companies = manifest.sources[2]
+    expect(companies).toMatchObject({ kind: "snapshot", output: "table", method: "companies_snapshot", cost: { class: "metered" }, dailyLimit: { limit: 150, unit: "credit" }, private: true, category: "work" })
+    expect(companies?.kind === "snapshot" ? companies.params : undefined).toMatchObject({ searchId: { binding: { kind: "scope", key: "search" }, required: true } })
   })
 
   test("accounts are declared via MCP and the plugin declares its own methods", () => {
@@ -127,23 +133,22 @@ describe("the route fixture and manifest", () => {
     }
   })
 
-  test("the rules cover every own method at each level and add no wildcard rows", () => {
+  test("allow-by-default access levels cover every own method and add no wildcard rows", () => {
     const aliases = ["work", "personal"]
+    const mutating = new Set(["accounts_add", "accounts_remove"])
     for (const level of ["all", "ask-changes", "read-only"] as const) {
       const rules = rulesFor(manifest, level, aliases)
       for (const alias of aliases) {
         expect(rules.some((rule) => rule.action === `specter-${alias}_*`), `${level} wildcard ${alias}`).toBe(false)
       }
-      for (const method of ["status", "accounts_list", "search_companies", "list_saved_searches"]) {
-        expect(evaluate(rules, `specter.${method}`, "*"), `${level} ${method}`).toBe("allow")
-      }
-      for (const method of ["get_company", "saved_search_results", "events_list"]) {
-        expect(evaluate(rules, `specter.${method}`, "*"), `${level} ${method}`).toBe("ask")
+      for (const method of Object.keys(manifest.methods).filter((name) => !name.startsWith("mcp:"))) {
+        const expected = !mutating.has(method) ? "allow" : level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
+        expect(evaluate(rules, `specter.${method}`, "*"), `${level} ${method}`).toBe(expected)
       }
     }
   })
 
-  test("concrete MCP rows add rules per alias without a wildcard", () => {
+  test("concrete MCP rows add rules per alias without a wildcard under allow-by-default levels", () => {
     const expanded = {
       ...structuredClone(manifest),
       methods: {
@@ -152,11 +157,13 @@ describe("the route fixture and manifest", () => {
         "mcp:fake_other_tool": { class: "write", accounts: "none", effect: "ask" },
       },
     } as unknown as Manifest
-    const rules = rulesFor(expanded, "all", ["work", "personal"])
-    expect(rules.some((rule) => rule.action === "specter-work_*")).toBe(false)
-    expect(evaluate(rules, "specter-work_fake_read_tool", "*")).toBe("allow")
-    expect(evaluate(rules, "specter-work_fake_other_tool", "*")).toBe("ask")
-    expect(evaluate(rules, "specter-personal_fake_read_tool", "*")).toBe("allow")
-    expect(evaluate(rules, "specter-work_other_tool", "*")).toBe("ask")
+    const all = rulesFor(expanded, "all", ["work", "personal"])
+    expect(all.some((rule) => rule.action === "specter-work_*")).toBe(false)
+    expect(evaluate(all, "specter-work_fake_read_tool", "*")).toBe("allow")
+    expect(evaluate(all, "specter-work_fake_other_tool", "*")).toBe("allow")
+    expect(evaluate(all, "specter-personal_fake_read_tool", "*")).toBe("allow")
+    expect(evaluate(all, "specter-work_other_tool", "*")).toBe("ask")
+    expect(evaluate(rulesFor(expanded, "ask-changes", ["work", "personal"]), "specter-work_fake_other_tool", "*")).toBe("ask")
+    expect(evaluate(rulesFor(expanded, "read-only", ["work", "personal"]), "specter-personal_fake_other_tool", "*")).toBe("deny")
   })
 })

@@ -10,28 +10,32 @@ from loading with `OPTIONS_INVALID`, which names the option, so a typo cannot le
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before a change or a credit spend, or uncharged reads only. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before mutating methods, or deny mutating methods; OpenCode rules and effect: deny always apply. |
 | `accounts` | object | none | One profile per account alias. Each alias signs in to Specter's MCP server separately, in /mcps. |
 | `oauth` | object | none | Optional OAuth return address and client ID metadata document URL supplied by the host. When clientId is configured, both client_id and redirect_uri are sent to OpenCode. |
-| `allowUntestedHost` | boolean | `false` | Reserved. The beta supports OpenCode 2.6.7; any other release starts and reports untested status. |
-| `dailyCreditLimit` | integer | `150` | Maximum Specter credits per account and UTC day for specter.saved. |
+| `allowUntestedHost` | boolean | `false` | Reserved. Supports OpenCode 2.6.7; any other release starts and reports untested status. |
+| `dailyCreditLimit` | integer | `150` | Maximum Specter credits per account and UTC day for specter.saved and specter.companies. |
 | `requestTimeoutMs` | integer | `30000` | How long one request to Specter's REST API may take, in milliseconds. |
 <!-- /generated:configuration -->
 
 ## Examples
 
-Ask before a change. A read that spends credits asks every time, at every level:
+Ask before the plugin's mutating admin methods:
 
 ```json
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
       "options": { "access": "ask-changes", "requestTimeoutMs": 60000 }
     }
   ]
 }
 ```
+
+Permissions are allow-by-default under `all`; `ask-changes` asks before mutating methods and `read-only` denies them.
+A method's `effect: "deny"` and any user OpenCode `ask` or `deny` rule always apply. To make a paid read ask, add an
+OpenCode `ask` rule for its action; to block one, add a `deny` rule.
 
 Two accounts, each signed in separately in `/mcps`:
 
@@ -39,7 +43,7 @@ Two accounts, each signed in separately in `/mcps`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.0-beta.5",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -48,6 +52,8 @@ Two accounts, each signed in separately in `/mcps`:
 
 A profile has no fields: an alias is only a separate MCP sign-in, and `{}` is a complete profile.
 
-`allowUntestedHost` is reserved for compatibility and defaults to `false`; it cannot override the beta host check. The
+`allowUntestedHost` is reserved for compatibility and defaults to `false`; it cannot override the host check. The
 plugin starts on any OpenCode release and reports an untested host in `status`; a missing required host API refuses with
 `UNAVAILABLE` and names the API.
+
+`dailyCreditLimit` caps each account's UTC day for the metered sources `specter.saved` and `specter.companies`.

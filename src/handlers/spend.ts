@@ -68,22 +68,22 @@ export interface PermissionRequestLike {
 
 const plain = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** The credit bound the three paid methods disclose in their forced question. */
+/** The credit bound the paid methods disclose in a permission ask. */
 function disclosedLimit(method: string, input: Record<string, unknown>): number {
   if (method === "get_company") return 1
-  if (method === "saved_search_results") return savedSearchCreditLimit(input["limit"])
+  if (method === "saved_search_results" || method === "companies_snapshot") return savedSearchCreditLimit(input["limit"])
   return eventsCreditLimit(input["limit"], typeof input["cursor"] === "string" && input["cursor"].length > 0)
 }
 
 /**
- * Add the contract's unknown-price credit cost line to a forced permission request for one of Specter's three paid
- * reads. It never removes the register's required flag, never adds a saved answer, and leaves every other request
- * field untouched so the host still decides.
+ * Add the contract's unknown-price credit cost line to a permission request for one of Specter's paid reads. It never
+ * removes the register's required flag, never adds a saved answer, and leaves every other request field untouched so
+ * the host still decides.
  */
 export function withSpendDisclosure(request: PermissionRequestLike): PermissionRequestLike {
   if (typeof request.action !== "string" || !request.action.startsWith("specter.")) return request
   const method = request.action.slice("specter.".length)
-  if (method !== "get_company" && method !== "events_list" && method !== "saved_search_results") return request
+  if (method !== "get_company" && method !== "events_list" && method !== "saved_search_results" && method !== "companies_snapshot") return request
   if (!plain(request.metadata)) return request
   const input = plain(request.metadata["input"]) ? request.metadata["input"] : {}
   const limit = disclosedLimit(method, input)

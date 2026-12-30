@@ -21,7 +21,8 @@ when Specter's 60-day window has passed it.
 
 ```js
 // State: { cursor?: string }
-// On stock OpenCode a billable page asks freshly before running; hosted paths reject with BUDGET_EXCEEDED without USD proof.
+// Permissions are allow-by-default; add an OpenCode ask or deny rule to prompt or block the billable page.
+// Hosted paths reject with BUDGET_EXCEEDED without USD proof.
 try {
   const page = await tools.specter.events_list({
     account: "work",
@@ -49,18 +50,20 @@ try {
 - Call again with the new cursor when `page.more` is true; after page 1 each call also reads a small overlap before the
   page, so a poll can cost more credits than the new events it lists. One call is bounded at 30 credits: up to 25 page
   records plus up to 5 overlap records.
-- On stock OpenCode, `specter.saved` is `metered` without units and a billable page runs after the fresh forced
-  question naming `price unknown: unit credits, limit <credits>`. On a hosted path without independently verified USD
-  proof (or over a configured credit ceiling), it refuses with `BUDGET_EXCEEDED` before any provider request. Validation,
-  cursor binding and an expired cursor's uncharged gap page always work; no credit is spent by a refused read.
+- `specter.saved` is `metered` without units and a billable page discloses `price unknown: unit credits, limit
+  <credits>` on any permission ask; permissions are allow-by-default, so add an OpenCode `ask` or `deny` rule when you
+  want the page to prompt or be refused. On a hosted path without independently verified USD proof (or over a configured
+  credit ceiling), it refuses with `BUDGET_EXCEEDED` before any provider request. Validation, cursor binding and an
+  expired cursor's uncharged gap page always work; no credit is spent by a refused read.
 - A `gap` is answered once. Apply the page, then continue with the returned cursor.
-- The source is personal (`private: true`), category `work`, advertises no `signals`, and has no snapshots: it is pull
-  only. `scope.search` must be exactly one canonical decimal safe-integer saved-search id string (no leading zeros
-  unless `0`, at most `9007199254740991`); a missing, empty, list, non-canonical or out-of-range scope is
-  `INPUT_INVALID`. A cursor is bound to the alias, search and the team key's non-secret binding tag, so changing any of
-  them refuses it with `CURSOR_INVALID`.
-- Events are metadata only: the company's id and name. A full profile uses `get_company`, which asks freshly with an
-  unknown-price credit bound on stock OpenCode.
+- The source is personal (`private: true`), category `work`, advertises no `signals`, and is pull only. `scope.search`
+  must be exactly one canonical decimal safe-integer saved-search id string (no leading zeros unless `0`, at most
+  `9007199254740991`); an empty, list, non-canonical or out-of-range scope is `INPUT_INVALID`, and a read with no scope
+  at all answers an empty, uncharged page without a provider read. A cursor is bound to the alias, search and the team
+  key's non-secret binding tag, so changing any of them refuses it with `CURSOR_INVALID`.
+- Events are metadata only: the company's id and name. A full profile uses `get_company`, which discloses an
+  unknown-price credit bound on any permission ask. `specter.saved-searches` and `specter.companies` are the plugin's
+  table snapshots; `specter.companies` is metered, scoped to one saved search, and bounded by the daily credit limit.
 - The source's suggested cadence is in the table above; a faster timer costs credits, not freshness guarantees.
 
 Do not build this with a system cron, `at` or a shell loop: OpenCode's automations survive restarts, are visible to the

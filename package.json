@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/specter-plugin",
-  "version": "0.0.0-beta.5",
+  "version": "0.0.8",
   "private": true,
   "description": "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools",
   "homepage": "https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/README.md",
@@ -47,7 +47,7 @@
     "@opencode/sdk": "2.6.7",
     "@types/bun": "1.4.4",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.8",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "vitest": "5.0.5",
@@ -61,7 +61,7 @@
     "plugin": {
       "name": "specter",
       "title": "Specter",
-      "summary": "Specter data: company lookups, saved searches and the saved feed on the team's API key, with MCP sign-in per alias. Paid credit reads ask fresh with an unknown-price credit bound on stock OpenCode; hosted paths need USD proof. Load specter and specter-write first.",
+      "summary": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when asked and hosted paths need USD proof. Load specter and specter-write first.",
       "vendor": {
         "id": "specter",
         "name": "Specter",
@@ -114,7 +114,7 @@
           ],
           "default": "all",
           "title": "Access",
-          "description": "How much the plugin's methods may do: everything, ask before a change or a credit spend, or uncharged reads only."
+          "description": "How much the plugin's methods may do: everything, ask before mutating methods, or deny mutating methods; OpenCode rules and effect: deny always apply."
         },
         "accounts": {
           "type": "object",
@@ -155,7 +155,7 @@
           "type": "boolean",
           "default": false,
           "title": "Allow an untested host",
-          "description": "Reserved. The beta supports OpenCode 2.6.7; any other release starts and reports untested status."
+          "description": "Reserved. Supports OpenCode 2.6.7; any other release starts and reports untested status."
         },
         "dailyCreditLimit": {
           "type": "integer",
@@ -163,7 +163,7 @@
           "maximum": 1000000,
           "default": 150,
           "title": "Daily credit limit",
-          "description": "Maximum Specter credits per account and UTC day for specter.saved."
+          "description": "Maximum Specter credits per account and UTC day for specter.saved and specter.companies."
         },
         "requestTimeoutMs": {
           "type": "integer",
@@ -232,6 +232,21 @@
           "searches.list"
         ]
       },
+      "saved_searches_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "searches.list"
+        ]
+      },
+      "companies_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "searches.companies.results"
+        ],
+        "effect": "ask"
+      },
       "saved_search_results": {
         "class": "read",
         "accounts": "none",
@@ -282,6 +297,91 @@
           "unit": "credit"
         },
         "maxBytes": 65536
+      },
+      {
+        "id": "specter.saved-searches",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "saved_searches_snapshot",
+        "input": {
+          "source": "saved-searches"
+        },
+        "service": {
+          "id": "specter.saved",
+          "label": "Saved searches"
+        },
+        "operations": [
+          "searches.list"
+        ],
+        "cadence": {
+          "suggestMinutes": 10
+        },
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "category": "work"
+      },
+      {
+        "id": "specter.companies",
+        "kind": "snapshot",
+        "output": "table",
+        "method": "companies_snapshot",
+        "input": {
+          "source": "companies",
+          "limit": 25
+        },
+        "service": {
+          "id": "specter.companies",
+          "label": "Companies"
+        },
+        "operations": [
+          "searches.companies.results"
+        ],
+        "scope": {
+          "keys": [
+            {
+              "key": "search",
+              "kind": "scalar",
+              "describe": "The saved company search id whose matching companies the snapshot lists."
+            }
+          ],
+          "describe": "The saved company search to list.",
+          "suggest": {
+            "method": "list_saved_searches",
+            "operations": [
+              "searches.list"
+            ]
+          }
+        },
+        "params": {
+          "searchId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+            "required": true,
+            "describe": "The saved company search id.",
+            "binding": {
+              "kind": "scope",
+              "key": "search"
+            }
+          }
+        },
+        "cadence": {
+          "suggestMinutes": 15
+        },
+        "private": true,
+        "cost": {
+          "class": "metered"
+        },
+        "dailyLimit": {
+          "limit": 150,
+          "unit": "credit"
+        },
+        "maxBytes": 65536,
+        "category": "work"
       }
     ],
     "actions": [],

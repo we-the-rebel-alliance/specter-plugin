@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.8] - 2026-12-30
+
+- **Contract:** upgrades `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`), rebuilds `dist/index.js` and updates `NOTICE`.
+- **Allow-by-default permissions:** under `options.access: "all"` every non-denied method runs without a forced prompt; `ask-changes` asks before mutating methods (`accounts_add`, `accounts_remove`) and `read-only` denies them. `effect: "deny"` and user OpenCode `ask` or `deny` rules always apply. Paid reads keep `effect: ask` and add `price unknown: unit credits, limit <credits>` on any permission ask; `withSpendDisclosure` now covers `companies_snapshot` too. Undeclared Specter MCP tools follow OpenCode's rules under `all`, ask freshly under `ask-changes` and are refused under `read-only`.
+- **Sources audit and enrichment:** keeps `specter.saved` as the metered events feed; adds `specter.saved-searches` (`saved_searches_snapshot`, free `table` snapshot of saved company searches) and `specter.companies` (`companies_snapshot`, metered `table` snapshot of one saved search's first 25 company matches, bounded by the shared UTC-day credit limit with source `dailyLimit` 150 credits and `scope.search`). Both new snapshot methods take `accounts: optional` and the contract snapshot shape. `probe` accepts the three source names; `specter.saved` answers an unscoped read with an empty, uncharged page and no provider read, keeping empty or invalid scopes `INPUT_INVALID`.
+- **Actions audit:** `actions` stays empty. The plugin writes nothing to Specter: its REST endpoints are reads, Specter's write-capable MCP tools are undeclared pass-through tools that cannot be named by a contract action, and `accounts_add`/`accounts_remove` are local admin account-slot methods, not provider actions.
+- **Plain release line:** package version and tag become `v0.0.8`; docs, fixtures, skills, presentation copy and tests move off `v0.0.0-beta*` pins and the old forced-ask wording.
+
 ## 0.0.0-beta.5 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.8`, commit `e8a2dbce6b531a683e8015b1d7c0f1b91029b831`, and rebuilds `dist/index.js`.

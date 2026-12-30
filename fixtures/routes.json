@@ -73,6 +73,22 @@
         "operations": [
           "searches.companies.results"
         ]
+      },
+      "saved_searches_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": null,
+        "operations": [
+          "searches.list"
+        ]
+      },
+      "companies_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": "ask",
+        "operations": [
+          "searches.companies.results"
+        ]
       }
     },
     "mcp": {
@@ -124,6 +140,16 @@
     "list_saved_searches": {},
     "saved_search_results": {
       "searchId": "5432"
+    },
+    "saved_searches_snapshot": {
+      "account": "work",
+      "source": "saved-searches"
+    },
+    "companies_snapshot": {
+      "account": "work",
+      "source": "companies",
+      "searchId": "5432",
+      "limit": 25
     }
   },
   "negative": {
@@ -285,6 +311,25 @@
         "input": {
           "searchId": "5432",
           "newResultsAfter": "2026-11-19T09:00:00+24:00"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "saved_searches_snapshot": [
+      {
+        "input": {
+          "source": "wrong"
+        },
+        "code": "INPUT_INVALID",
+        "rpcCode": "rpc.invalid_input"
+      }
+    ],
+    "companies_snapshot": [
+      {
+        "input": {
+          "source": "companies",
+          "searchId": "not-a-number"
         },
         "code": "INPUT_INVALID",
         "rpcCode": "rpc.invalid_input"

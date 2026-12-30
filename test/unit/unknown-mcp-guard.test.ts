@@ -1,6 +1,7 @@
 // Undeclared vendor MCP tools pass through register's MCP guard (`permission.hook("evaluate")` and the `tool.transform`
-// wrapper). Under `read-only` they are refused before vendor dispatch even if an upstream rule allows them. Under
-// `ask-changes` and `all` they force a fresh confirmation on every call, and declining dispatches nothing.
+// wrapper). Permissions are allow-by-default under `all`: they follow OpenCode's rules and run without a forced prompt.
+// Under `read-only` they are refused before vendor dispatch even if an upstream rule allows them, and under
+// `ask-changes` they force a fresh confirmation on every call, where declining dispatches nothing.
 import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { describe, expect, test } from "vitest"
 import { manifest } from "../../src/manifest.js"
@@ -151,7 +152,24 @@ describe("undeclared vendor MCP tool guard", () => {
     }
   })
 
-  test.each(["ask-changes", "all"] as const)("forces a fresh confirmation under %s and dispatches nothing when declined", async (access) => {
+  test("allows undeclared vendor MCP tools under all without a forced prompt", async () => {
+    const guard = await setupGuard("all")
+    try {
+      for (const toolId of ["specter-work_fake_read_tool", "specter-work_fake_write_tool"]) {
+        const decision = guard.evaluate(toolId, "allow")
+        expect(decision.effect, toolId).toBe("allow")
+      }
+      await guard.callTool("specter-work_fake_write_tool", { step: 1 }, "call_allow_1")
+      await guard.callTool("specter-work_fake_write_tool", { step: 2 }, "call_allow_2")
+      expect(guard.permissionAsserts).toEqual([])
+      expect(guard.vendorCalls).toHaveLength(2)
+    } finally {
+      await guard.close()
+    }
+  })
+
+  test("forces a fresh confirmation under ask-changes and dispatches nothing when declined", async () => {
+    const access = "ask-changes"
     const declined = await setupGuard(access, async () => {
       throw new Error("Permission rejected by user")
     })
@@ -159,14 +177,14 @@ describe("undeclared vendor MCP tool guard", () => {
       for (const toolId of ["specter-work_fake_read_tool", "specter-work_fake_write_tool"]) {
         const decision = declined.evaluate(toolId, "allow")
         expect(decision.effect, `${access} ${toolId}`).toBe("ask")
-        expect(decision.metadata["required"], `${access} ${toolId}`).toBe(true)
+        expect(decision.metadata.required, `${access} ${toolId}`).toBe(true)
 
         await expect(declined.callTool(toolId, { name: "Acme" }, `call_reject_${toolId}`)).rejects.toThrow(/rejected/i)
       }
       expect(declined.permissionAsserts).toHaveLength(2)
       for (const entry of declined.permissionAsserts) {
         expect(entry.request).not.toHaveProperty("save")
-        expect(entry.request["metadata"]).toMatchObject({ required: true })
+        expect(entry.request.metadata).toMatchObject({ required: true })
         expect(entry.evaluated.effect).toBe("ask")
       }
       expect(declined.vendorCalls).toEqual([])
@@ -181,7 +199,7 @@ describe("undeclared vendor MCP tool guard", () => {
       expect(approved.permissionAsserts).toHaveLength(2)
       expect(approved.vendorCalls).toHaveLength(2)
       for (const entry of approved.permissionAsserts) {
-        expect(entry.request["metadata"]).toMatchObject({ required: true })
+        expect(entry.request.metadata).toMatchObject({ required: true })
         expect(entry.request).not.toHaveProperty("save")
       }
     } finally {

@@ -1,5 +1,5 @@
-// The three paid Specter reads run on stock OpenCode after a fresh forced question
-// carrying the contract's unknown-price credit bound, never a USD amount; hosted paths keep the USD requirement; a
+// The paid Specter reads disclose the contract's unknown-price credit bound on any permission ask, never a USD
+// amount; permissions are allow-by-default and a user ask rule prompts; hosted paths keep the USD requirement; a
 // configured credit ceiling still refuses; and input validation still runs first.
 import { parseUnknownUnitCost } from "@we-the-rebel-alliance/plugin-contract/execution"
 import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -20,7 +20,7 @@ describe("the unknown-price credit disclosure", () => {
     }
   })
 
-  test("enriches every paid method's forced question, preserves required metadata and adds no saved answer", () => {
+  test("enriches every paid method's ask, preserves required metadata and adds no saved answer", () => {
     const base = { sessionID: "ses_1", action: "specter.saved_search_results", resources: ["default:searches.companies.results"], metadata: { required: true, input: { searchId: SEARCHES.work, limit: 100 } } }
     const enriched = withSpendDisclosure(base) as { metadata: { required: boolean; input: { cost: string } }; save?: unknown }
     expect(enriched.metadata.required).toBe(true)
@@ -35,6 +35,9 @@ describe("the unknown-price credit disclosure", () => {
     })
     expect(withSpendDisclosure({ action: "specter.get_company", metadata: { required: true, input: { id: COMPANIES.hedgehog.id } } })).toMatchObject({
       metadata: { input: { cost: "price unknown: unit credits, limit 1" } },
+    })
+    expect(withSpendDisclosure({ action: "specter.companies_snapshot", metadata: { required: true, input: { limit: 25 } } })).toMatchObject({
+      metadata: { input: { cost: "price unknown: unit credits, limit 25" } },
     })
     const free = { action: "specter.list_saved_searches", metadata: { required: true, input: {} } }
     expect(withSpendDisclosure(free)).toBe(free)
@@ -111,7 +114,7 @@ describe("the production doors on stock OpenCode", () => {
     return { rpc, permissionCalls, close: () => registration.dispose() }
   }
 
-  test("runs get_company, saved_search_results and events_list after a fresh forced ask naming the credit limit", async () => {
+  test("runs the paid reads under allow-by-default access all and discloses the credit limit on asks", async () => {
     const { rpc, permissionCalls, close } = await fixture()
     try {
       const company = (await rpc("get_company", { id: COMPANIES.hedgehog.id })) as { company: { id: string }; cost: { credits: number } }
@@ -122,12 +125,16 @@ describe("the production doors on stock OpenCode", () => {
       const page = (await rpc("events_list", { account: "work", source: "saved", scope: { search: SEARCHES.work }, since: "2026-11-19T09:00:00.000Z", limit: 100 })) as { events: unknown[]; cost: { units: { per: string; count: number }[] } }
       expect(page.events.length).toBe(2)
       expect(page.cost.units[0]).toEqual({ per: "company", count: 2 })
-      expect(JSON.stringify({ company, results, page })).not.toMatch(/"usd|USD/)
+      const snapshot = (await rpc("companies_snapshot", { account: "work", source: "companies", searchId: SEARCHES.work, limit: 25 })) as { data: { rows: { id: string }[] }; cost: { units: { per: string; count: number }[] } }
+      expect(snapshot.data.rows.map((row) => row.id)).toEqual([COMPANIES.hedgehog.id, COMPANIES.otter.id])
+      expect(snapshot.cost.units[0]).toEqual({ per: "company", count: 2 })
+      expect(JSON.stringify({ company, results, page, snapshot })).not.toMatch(/"usd_micros"|"usd"\s*:/)
 
       for (const [method, expected] of [
         ["get_company", "price unknown: unit credits, limit 1"],
         ["saved_search_results", "price unknown: unit credits, limit 25"],
         ["events_list", "price unknown: unit credits, limit 25"],
+        ["companies_snapshot", "price unknown: unit credits, limit 25"],
       ] as const) {
         const ask = permissionCalls.find((entry) => entry.action === `specter.${method}`)
         expect(ask, method).toBeDefined()
@@ -140,7 +147,7 @@ describe("the production doors on stock OpenCode", () => {
     }
   })
 
-  test("a forced ask keeps validation first and never sends a malformed paid read", async () => {
+  test("validation still runs first and never sends a malformed paid read", async () => {
     const { rpc, close } = await fixture()
     try {
       await expect(rpc("get_company", { id: "bad id" })).rejects.toThrow(/INPUT_INVALID/)

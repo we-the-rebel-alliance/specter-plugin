@@ -52,6 +52,7 @@ export function inventedHandlers(over: Partial<HandlerDeps> = {}): HandlerTable 
       { name: "specter-personal", state: "needs_auth" },
     ],
     problems: () => [],
+    now: () => FIXED_NOW,
     accountsManager: {
       add: async (input) => {
         const alias = input?.alias ?? "a0123456789ab"

@@ -33,7 +33,7 @@ describe("the presentation sidecar and connection screens", () => {
     expect(presentation.provider).toEqual({ id: manifest.plugin.name, label: manifest.plugin.title })
     expect(presentation.connection?.accountLabel).toBe("Specter account")
     expect(presentation.connection?.instructions).toContain("separate team API key")
-    expect(presentation.connection?.instructions).toContain("ask on every call (refused under read-only)")
+    expect(presentation.connection?.instructions).toContain("follow OpenCode's permission rules under access all")
     expect(Object.keys(presentation.connection?.scopeDescriptions ?? {})).toEqual(["openid"])
     expect(presentation.connection?.scopeDescriptions?.["openid"]).toMatch(/Specter sign-in identity/)
   })

@@ -42,6 +42,38 @@
     "specter.saved": {
       "cases": [
         {
+          "description": "without scope.search no saved search is selected: an empty, uncharged page and no provider read",
+          "input": {
+            "account": "work",
+            "source": "saved",
+            "since": "2020-01-01T00:00:00.000Z"
+          },
+          "expect": "empty",
+          "answer": {
+            "source": "saved",
+            "account": "work",
+            "owner": {
+              "id": "unverified:specter-team-key",
+              "label": "Specter team API key",
+              "verified": false
+            },
+            "events": [],
+            "cursor": "eyJ2IjoyLCJzIjoic2F2ZWQiLCJiIjoiNTU5NjI0Njk0YzBkMzFiNCIsIm8iOiI2ZWU0NjllZThkNTI1NWQ1IiwidyI6MTU3NzgzNjgwMCwiZiI6MH0",
+            "more": false,
+            "trust": "untrusted",
+            "cost": {
+              "units": [
+                {
+                  "per": "company",
+                  "count": 0
+                }
+              ]
+            },
+            "plugin": "@we-the-rebel-alliance/specter-plugin",
+            "asOf": "2026-11-20T09:00:00.000Z"
+          }
+        },
+        {
           "description": "a cursor older than Specter's 60 days answers one gap",
           "input": {
             "account": "work",
@@ -185,13 +217,191 @@
           ]
         }
       }
+    },
+    "specter.saved-searches": {
+      "probe": {
+        "answer": {
+          "source": "saved-searches",
+          "account": "work",
+          "owner": {
+            "id": "unverified:specter-team-key",
+            "label": "Specter team API key",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      },
+      "snapshot": {
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "Id"
+              },
+              {
+                "key": "label",
+                "label": "Label"
+              }
+            ],
+            "rows": [
+              {
+                "id": "5432",
+                "label": "Bristol software (company, 2 new, 2 total)"
+              },
+              {
+                "id": "7788",
+                "label": "Nordic design (company, 1 new, 1 total)"
+              }
+            ],
+            "asOf": "2026-11-20T09:00:00.000Z",
+            "rowCount": 2,
+            "truncated": false
+          },
+          "asOf": "2026-11-20T09:00:00.000Z",
+          "trust": "untrusted"
+        }
+      }
+    },
+    "specter.companies": {
+      "probe": {
+        "answer": {
+          "source": "companies",
+          "account": "work",
+          "owner": {
+            "id": "unverified:specter-team-key",
+            "label": "Specter team API key",
+            "verified": false
+          },
+          "trust": "untrusted"
+        }
+      },
+      "snapshot": {
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "Id"
+              },
+              {
+                "key": "name",
+                "label": "Name"
+              },
+              {
+                "key": "domain",
+                "label": "Domain"
+              },
+              {
+                "key": "website",
+                "label": "Website"
+              },
+              {
+                "key": "city",
+                "label": "City"
+              },
+              {
+                "key": "country",
+                "label": "Country"
+              },
+              {
+                "key": "industry",
+                "label": "Industry"
+              },
+              {
+                "key": "growthStage",
+                "label": "Growth stage"
+              },
+              {
+                "key": "employeeCount",
+                "label": "Employees"
+              },
+              {
+                "key": "employeeCountRange",
+                "label": "Employee range"
+              },
+              {
+                "key": "foundedYear",
+                "label": "Founded"
+              },
+              {
+                "key": "totalFundingUsd",
+                "label": "Total funding (USD)"
+              },
+              {
+                "key": "lastFundingType",
+                "label": "Last funding"
+              },
+              {
+                "key": "lastUpdated",
+                "label": "Last updated"
+              },
+              {
+                "key": "description",
+                "label": "Description"
+              }
+            ],
+            "rows": [
+              {
+                "id": "hedgehog-co",
+                "name": "Hedgehog Labs",
+                "domain": "hedgehog.example",
+                "website": "https://hedgehog.example",
+                "city": "Bristol",
+                "country": "GB",
+                "industry": "Software",
+                "growthStage": "seed",
+                "employeeCount": 42,
+                "employeeCountRange": "11-50",
+                "foundedYear": 2019,
+                "totalFundingUsd": 1000000,
+                "lastFundingType": "seed",
+                "lastUpdated": "2026-11-01",
+                "description": "A company that tests the saved-search feed."
+              },
+              {
+                "id": "otter-co",
+                "name": "Otter & Co",
+                "domain": "otter.example",
+                "website": null,
+                "city": "Lisbon",
+                "country": "PT",
+                "industry": "Software",
+                "growthStage": null,
+                "employeeCount": 120,
+                "employeeCountRange": null,
+                "foundedYear": 2017,
+                "totalFundingUsd": null,
+                "lastFundingType": null,
+                "lastUpdated": "2026-11-02",
+                "description": null
+              }
+            ],
+            "asOf": "2026-11-20T09:00:00.000Z",
+            "rowCount": 2,
+            "truncated": false
+          },
+          "asOf": "2026-11-20T09:00:00.000Z",
+          "cost": {
+            "units": [
+              {
+                "per": "company",
+                "count": 2
+              }
+            ]
+          },
+          "trust": "untrusted"
+        }
+      }
     }
   },
   "events": {
     "emitted": [],
     "status": {
       "name": "specter",
-      "version": "0.0.0-beta.5",
+      "version": "0.0.8",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -227,8 +437,19 @@
           "search": "5432"
         },
         "since": "2020-01-01T00:00:00.000Z"
+      },
+      "get_company": {
+        "id": "hedgehog-co"
+      },
+      "saved_search_results": {
+        "searchId": "5432"
+      },
+      "companies_snapshot": {
+        "source": "companies",
+        "searchId": "5432",
+        "limit": 25
       }
     }
   },
-  "namespace": "Specter data: company lookups, saved searches and the saved feed on the team's API key, with MCP sign-in per alias. Paid credit reads ask fresh with an unknown-price credit bound on stock OpenCode; hosted paths need USD proof. Load specter and specter-write first."
+  "namespace": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when asked and hosted paths need USD proof. Load specter and specter-write first."
 }

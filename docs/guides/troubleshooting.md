@@ -23,8 +23,9 @@ cannot tell who made a call.
 
 - **`ACCOUNT_REQUIRED` or `ACCOUNT_UNKNOWN`**: the call names no alias, or one the options do not declare. Name one of
   the aliases `status` lists.
-- **`PERMISSION_DENIED`**: the access level or an ask refused a call that spends credits. See
-  [configuration](../configuration.md) for the three levels.
+- **`PERMISSION_DENIED`**: the access level or an OpenCode `ask` rule refused a call. Permissions are allow-by-default
+  under `all`; `ask-changes` asks before mutating methods and `read-only` denies them. See
+  [configuration](../configuration.md) for the three levels and the rules.
 - **`BUDGET_EXCEEDED`**: a hosted paid read has no independently verified spend bound and credit-to-USD mapping (or a
   request exceeded a configured credit ceiling), so it was refused before any provider request and no credit was spent.
   Use the free reads or lower the request bound; do not retry the refused call.
@@ -38,8 +39,8 @@ cannot tell who made a call.
 ## The feed answers `gap`
 
 A cursor older than Specter's 60-day window cannot be read on. The uncharged gap is answered once, with zero credits in
-its cost and the earliest readable line; on stock OpenCode the next billable page asks freshly before running, while a
-hosted path without independent spend proof refuses before dispatch. See [automations](../automations.md).
+its cost and the earliest readable line; the next billable page follows your OpenCode rules, while a hosted path
+without independent spend proof refuses before dispatch. See [automations](../automations.md).
 
 ## A page is `TOO_LARGE`
 
@@ -49,6 +50,7 @@ consumer is built.
 ## A Specter MCP tool is missing or refused
 
 `status` lists each alias's MCP server state. A server that is disabled, failed or still connecting explains a missing
-tool, and `status` names the next step. Specter's undeclared MCP tools ask freshly on every call (even under `allow *`),
-are refused under `read-only`, and may change data or spend team credits past the daily free allowance; use the plugin's
-own tools for company and saved-search data. The plugin does not add, rename or remove a vendor tool.
+tool, and `status` names the next step. Specter's undeclared MCP tools follow OpenCode's permission rules under
+allow-by-default `access: "all"`, `ask-changes` asks freshly, `read-only` refuses them, and they may change data or
+spend team credits past the daily free allowance; use the plugin's own tools for company and saved-search data. The
+plugin does not add, rename or remove a vendor tool.

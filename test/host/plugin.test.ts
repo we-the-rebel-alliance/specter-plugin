@@ -101,10 +101,11 @@ describe("the plugin in a host", () => {
         unguardedAgents: [],
         nextStep: "Open /mcps, choose specter-work and sign in, or run: opencode mcp auth specter-work",
       })
-      // The rules are generated per alias for the plugin's own methods, and paid reads ask.
+      // Permissions are allow-by-default under access all: every generated own-method rule is an allow the base allow
+      // already covers, so no extra rule is inserted and there is no wildcard rule over an alias's MCP server.
       const rules = (await agentRules(host)).get("build") ?? []
       expect(rules.some((rule) => rule.action === "specter-work_*" || rule.action === "specter-personal_*")).toBe(false)
-      expect(rules).toContainEqual({ action: "specter.get_company", resource: "*", effect: "ask" })
+      expect(rules.some((rule) => rule.action.startsWith("specter."))).toBe(false)
       expect(rules.filter((rule) => rule.action === "*" || rule.action === "specter.list_saved_searches").at(-1)?.effect).toBe("allow")
       // Status makes no upstream call.
       expect(host.fake.requests.filter((request) => request.path.startsWith("/api/"))).toEqual([])
@@ -135,11 +136,13 @@ describe("the plugin in a host", () => {
         "specter_accounts_add",
         "specter_accounts_list",
         "specter_accounts_remove",
+        "specter_companies_snapshot",
         "specter_events_list",
         "specter_get_company",
         "specter_list_saved_searches",
         "specter_probe",
         "specter_saved_search_results",
+        "specter_saved_searches_snapshot",
         "specter_search_companies",
         "specter_status",
       ])
@@ -181,39 +184,33 @@ describe("the plugin in a host", () => {
       const resolved = await toolRun(host, sessionID, "search_companies", { domains: [FAKE_COMPANY.website.domain] })
       expect(resolved.ok && (resolved.value.output as { resolved: { matches: { id: string }[] }[] }).resolved[0]!.matches[0]!.id).toBe(FAKE_COMPANY.id)
 
-      // Credit-spending reads ask freshly at every level, including all, with the contract's required unknown-price
-      // credit disclosure, then run on stock OpenCode with no USD claim and no saved answer.
+      // Paid reads are allowed by default under access all, run under OpenCode's rules with no USD claim, and report
+      // measured credits; a user ask rule prompts with the unknown-price credit bound (proved in its own test below).
       const charged = await toolRun(host, sessionID, "get_company", { id: FAKE_COMPANY.id })
-      expect(charged.asked).toBe("specter.get_company")
+      expect(charged.asked).toBeUndefined()
       expect(charged.ok).toBe(true)
       expect(charged.ok && (charged.value.output as { company: { id: string }; cost: { credits: number } })).toMatchObject({
         company: { id: FAKE_COMPANY.id },
         cost: { credits: 1 },
       })
-      expect(charged.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 1" } } })
-      expect(charged.askedRequest).not.toHaveProperty("save")
       const results = await toolRun(host, sessionID, "saved_search_results", { searchId: "5432" })
-      expect(results.asked).toBe("specter.saved_search_results")
+      expect(results.asked).toBeUndefined()
       expect(results.ok).toBe(true)
       expect(results.ok && (results.value.output as { cost: { credits: number }; companies: { id: string }[] })).toMatchObject({
         cost: { credits: 1 },
         companies: [{ id: FAKE_COMPANY.id }],
       })
-      expect(results.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 25" } } })
-      expect(results.askedRequest).not.toHaveProperty("save")
 
-      // A billable page also asks freshly with its unknown-price credit bound and returns the provider's measured cost.
+      // A billable page returns the provider's measured cost.
       const billable = await toolRun(host, sessionID, "events_list", { account: "work", scope: { search: "5432" }, since: "2026-12-01T00:00:00.000Z", limit: 100 })
-      expect(billable.asked).toBe("specter.events_list")
+      expect(billable.asked).toBeUndefined()
       expect(billable.ok).toBe(true)
       expect(billable.ok && (billable.value.output as { cost: { units: { per: string; count: number }[] } }).cost).toEqual({ units: [{ per: "company", count: 1 }] })
-      expect(billable.askedRequest).toMatchObject({ metadata: { required: true, input: { cost: "price unknown: unit credits, limit 25" } } })
-      expect(billable.askedRequest).not.toHaveProperty("save")
 
       // An expired cursor answers its uncharged gap page without a provider request; its probe names the unverified key owner.
       const since = "2020-01-01T00:00:00.000Z"
       const page = await toolRun(host, sessionID, "events_list", { account: "work", scope: { search: "5432" }, since })
-      expect(page.asked).toBe("specter.events_list")
+      expect(page.asked).toBeUndefined()
       const output = page.ok
         ? (page.value.output as {
             account: string
@@ -405,14 +402,14 @@ describe("the plugin in a host", () => {
       expect(unknownFeed.ok).toBe(false)
       expect(!unknownFeed.ok && unknownFeed.code).toBe("ACCOUNT_UNKNOWN")
 
-      // The team key serves the four own REST tools without an account, and a paid read still asks.
+      // The team key serves the own REST tools without an account; paid reads run under allow-by-default access all.
       const listed = await rpc(host, "list_saved_searches", {}, sessionID)
       expect(listed.ok).toBe(true)
       const paidSession = await session(host)
       const listedFree = await toolRun(host, paidSession, "list_saved_searches", {})
       expect(listedFree.ok).toBe(true)
       const paid = await toolRun(host, paidSession, "saved_search_results", { searchId: "5432" })
-      expect(paid.asked).toBe("specter.saved_search_results")
+      expect(paid.asked).toBeUndefined()
       expect(paid.ok).toBe(true)
       expect(paid.ok && (paid.value.output as { cost: { credits: number } }).cost).toEqual({ credits: 1 })
 
@@ -440,17 +437,40 @@ describe("the plugin in a host", () => {
     }
   }, 240_000)
 
-  test("a credit-spending read asks and a refusal stops it; a free read still runs", async () => {
+  test("a user ask rule prompts a paid read with its credit bound and a refusal stops it; a free read still runs", async () => {
+    const host = await startHost({ options: { access: "all", accounts: { work: {} } } })
+    try {
+      host.fake.keys.add(TEAM_KEY)
+      await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
+      const askSession = await sessionWithRules(host, [{ action: "specter.get_company", resource: "*", effect: "ask" }])
+      const denied = await toolRun(host, askSession, "get_company", { id: FAKE_COMPANY.id }, "reject")
+      expect(denied.asked).toBe("specter.get_company")
+      expect(denied.askedRequest).toMatchObject({ save: ["default:*"], metadata: { required: true, input: { cost: "price unknown: unit credits, limit 1" } } })
+      expect(denied.ok).toBe(false)
+      expect(host.fake.requests.filter((request) => request.path === `/api/v1/companies/${FAKE_COMPANY.id}`)).toEqual([])
+      const approved = await toolRun(host, askSession, "get_company", { id: FAKE_COMPANY.id }, "once")
+      expect(approved.asked).toBe("specter.get_company")
+      expect(approved.ok).toBe(true)
+      const freeSession = await session(host)
+      expect((await toolRun(host, freeSession, "list_saved_searches", {})).ok).toBe(true)
+    } finally {
+      await host.close()
+    }
+  }, 300_000)
+
+  test("ask-changes asks before mutating admin methods and read-only denies them; reads run at both levels", async () => {
     const host = await startHost({ options: { access: "ask-changes", accounts: { work: {} } } })
     try {
       host.fake.keys.add(TEAM_KEY)
       await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
       const sessionID = await session(host)
-      const denied = await toolRun(host, sessionID, "get_company", { id: FAKE_COMPANY.id }, "reject")
-      expect(denied.asked).toBe("specter.get_company")
+      const denied = await toolRun(host, sessionID, "accounts_add", { alias: "a0123456789ab" }, "reject")
+      expect(denied.asked).toBe("specter.accounts_add")
       expect(denied.ok).toBe(false)
-      expect(host.fake.requests.filter((request) => request.path === `/api/v1/companies/${FAKE_COMPANY.id}`)).toEqual([])
       expect((await toolRun(host, sessionID, "list_saved_searches", {})).ok).toBe(true)
+      const paid = await toolRun(host, sessionID, "saved_search_results", { searchId: "5432" })
+      expect(paid.asked).toBeUndefined()
+      expect(paid.ok).toBe(true)
     } finally {
       await host.close()
     }
@@ -459,12 +479,16 @@ describe("the plugin in a host", () => {
       readOnly.fake.keys.add(TEAM_KEY)
       await readOnly.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: readOnly.location } as never)
       const sessionID = await session(readOnly)
-      const refused = await toolRun(readOnly, sessionID, "saved_search_results", { searchId: "5432" }, "reject")
-      expect(refused.asked).toBe("specter.saved_search_results")
+      const refused = await toolRun(readOnly, sessionID, "accounts_remove", { alias: "a0123456789ab" }, "reject")
+      expect(refused.asked).toBeUndefined()
       expect(refused.ok).toBe(false)
+      expect(!refused.ok && refused.error).toMatch(/PERMISSION_DENIED/)
       // The plugin generates rules for its own methods and no wildcard rule for the alias's MCP server.
       expect(((await agentRules(readOnly)).get("build") ?? []).some((rule) => rule.action === "specter-work_*")).toBe(false)
       expect((await toolRun(readOnly, sessionID, "list_saved_searches", {})).ok).toBe(true)
+      const paid = await toolRun(readOnly, sessionID, "saved_search_results", { searchId: "5432" })
+      expect(paid.asked).toBeUndefined()
+      expect(paid.ok).toBe(true)
     } finally {
       await readOnly.close()
     }

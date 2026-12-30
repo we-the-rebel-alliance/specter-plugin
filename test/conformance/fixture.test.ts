@@ -24,7 +24,11 @@ const fixture = recordedFixture() as {
     readonly ownerSwap?: { readonly method: string; readonly account: string; readonly previousOwner: string; readonly nextOwner: string; readonly code: string }
     readonly isolation?: { readonly method: string; readonly first: string; readonly second: string; readonly isolated: boolean }
   }
-  readonly sources: { readonly "specter.saved": { readonly cases: readonly Case[]; readonly probe: { readonly answer: unknown }; readonly suggest: { readonly answer: unknown } } }
+  readonly sources: {
+    readonly "specter.saved": { readonly cases: readonly Case[]; readonly probe: { readonly answer: unknown }; readonly suggest: { readonly answer: unknown } }
+    readonly "specter.saved-searches": { readonly probe: { readonly answer: unknown }; readonly snapshot: { readonly answer: unknown } }
+    readonly "specter.companies": { readonly probe: { readonly answer: unknown }; readonly snapshot: { readonly answer: unknown } }
+  }
   readonly events: { readonly status: unknown }
   readonly namespace: string
 }
@@ -68,6 +72,15 @@ describe("the recorded conformance fixture", () => {
     expect(probe.owner).toEqual(OWNER)
     expect(await handlers["probe"]!.run({ source: "saved" }, inventedCall("work"))).toEqual(fixture.sources["specter.saved"].probe.answer)
     expect(await handlers["list_saved_searches"]!.run({}, inventedCall("work"))).toEqual(fixture.sources["specter.saved"].suggest.answer)
+  })
+
+  test("the snapshot sources and their probes are what the handlers answer", async () => {
+    const handlers = inventedHandlers()
+    expect(await handlers["saved_searches_snapshot"]!.run({ source: "saved-searches" }, inventedCall("work"))).toEqual(fixture.sources["specter.saved-searches"].snapshot.answer)
+    expect(await handlers["companies_snapshot"]!.run({ source: "companies", searchId: SEARCHES.work, limit: 25 }, inventedCall("work"))).toEqual(fixture.sources["specter.companies"].snapshot.answer)
+    for (const source of ["saved-searches", "companies"] as const) {
+      expect(await handlers["probe"]!.run({ source }, inventedCall("work"))).toEqual(fixture.sources[`specter.${source}`].probe.answer)
+    }
   })
 
   test("two aliases: a missing account is ACCOUNT_REQUIRED, an unknown one ACCOUNT_UNKNOWN, a cursor does not cross", async () => {

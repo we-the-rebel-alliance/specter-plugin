@@ -142,7 +142,8 @@ function searchOf(scope: Record<string, string | string[]> | undefined): string 
   return typeof id === "string" && isSavedSearchId(id) ? id : undefined
 }
 
-const bindingOf = (account: string, search: string): CursorBinding => ({ plugin: "specter", source: SOURCE, account, scope: { [SCOPE_KEY]: search } })
+const bindingOf = (account: string, search: string | undefined): CursorBinding =>
+  search === undefined ? { plugin: "specter", source: SOURCE, account } : { plugin: "specter", source: SOURCE, account, scope: { [SCOPE_KEY]: search } }
 
 /** The widest epoch-seconds value the cursor holds: ten digits, until the year 2286. */
 const MAX_SECONDS = 9_999_999_999
@@ -182,7 +183,7 @@ function stateOf(position: Position): Record<string, unknown> {
 }
 
 /** A cursor for a position: the codec refuses one over 1,024 characters, which `maxCursorLength` proves cannot happen. */
-function cursorOf(account: string, search: string, position: Position): string {
+function cursorOf(account: string, search: string | undefined, position: Position): string {
   return encodeBoundCursor(bindingOf(account, search), stateOf(position))
 }
 
@@ -196,7 +197,7 @@ export function cursorAt(account: string, search: string, watermark: string, key
  * search id does not count (the binding is a fixed-width hash). Packing rounds each of the seven lists up by less than a
  * character of JSON, so ten characters are added for however the hashes are split between them.
  */
-export function maxCursorLength(account: string, search: string): number {
+export function maxCursorLength(account: string, search: string | undefined): number {
   const hash = "ff".repeat(HASH_BYTES)
   const hashes = (count: number) => Array.from({ length: count }, () => hash)
   const grouped = CARRY - 2
@@ -205,7 +206,7 @@ export function maxCursorLength(account: string, search: string): number {
 }
 
 /** The cursor budget, checked before any read: a page must never be fetched if its cursor could not be issued. */
-function assertCursorFits(account: string, search: string): void {
+function assertCursorFits(account: string, search: string | undefined): void {
   if (maxCursorLength(account, search) <= MAX_CURSOR_LENGTH) return
   refuse("UNAVAILABLE", "This source's cursor would be longer than the contract allows, so the read was not made", "Report this: the plugin sizes its cursor against the contract's limit, and this is a bug.")
 }
@@ -222,7 +223,7 @@ const unpack = (value: unknown, what: string): string[] => {
   return bytes!.toString("hex").match(new RegExp(`.{${HASH_BYTES * 2}}`, "g")) ?? []
 }
 
-function positionOf(cursor: string, account: string, search: string): Position {
+function positionOf(cursor: string, account: string, search: string | undefined): Position {
   const decoded = decodeBoundCursor(bindingOf(account, search), cursor)
   if (!decoded.ok) invalid("is not this source's, this account's and this saved search's")
   const { state } = decoded as { state: Record<string, unknown> }
@@ -443,6 +444,25 @@ async function prepareListing(input: unknown, options: ListingOptions): Promise<
   const request = parsed.value
   if (request.source !== undefined && request.source !== SOURCE) {
     refuse("SOURCE_UNKNOWN", `This plugin's saved-search source is "${SOURCE}"`, `Pass source "${SOURCE}", or leave it out.`)
+  }
+  // Without any scope no saved search is selected: the source answers an empty, uncharged page and makes no provider
+  // read. The unscoped cursor carries the same empty read forward and is refused if paired with a search later.
+  if (request.scope === undefined) {
+    const access = await options.open()
+    const { owner, keyTag } = access
+    assertCursorFits(options.account, undefined)
+    const decoded = request.cursor === undefined ? undefined : positionOf(request.cursor, options.account, undefined)
+    if (decoded !== undefined && decoded.o !== keyTag) invalid("is not this team key's")
+    const position: Position = decoded ?? windowAt(keyTag, secondsOf(Math.min(startTime(request, options.now), options.now)))
+    const nowIso = new Date(options.now).toISOString()
+    return {
+      kind: "page",
+      page: eventsListResult({ source: SOURCE, account: options.account, owner }, [], cursorOf(options.account, undefined, position), false, {
+        cost: costOf(0),
+        plugin: PACKAGE,
+        asOf: nowIso,
+      }),
+    }
   }
   const search = searchOf(request.scope)
   if (search === undefined) {
