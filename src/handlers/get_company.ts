@@ -1,6 +1,6 @@
-// `get_company`: one company's Specter profile by its ID. It spends credits (1 per result returned, 0 on a miss), so the
-// manifest keeps `effect: "ask"` and the register asks freshly every time. Stock OpenCode runs it under that forced
-// question with an unknown-price credit bound; a hosted path still refuses without a verified finite USD ceiling.
+// `get_company`: one company's Specter profile by its ID. It spends credits (1 per result returned, 0 on a miss). On stock
+// OpenCode it carries an unknown-price credit bound on permission checks when prompted and runs under the person's rules;
+// a hosted path still refuses without a verified finite USD ceiling.
 import { COMPANY_ID, companyView } from "../provider/companies.js"
 import { refuse } from "../provider/errors.js"
 import { COMPANY_VIEW, COST, STRING, TRUST } from "./schemas.js"
@@ -11,7 +11,7 @@ const GET_INPUT = {
   type: "object",
   properties: {
     id: { ...STRING, minLength: 4, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$", description: "The Specter company ID, as search_companies or a saved search's results give it." },
-    cost: { ...STRING, default: creditCostLine(1), description: "The forced confirmation's unknown-price disclosure; callers omit it." },
+    cost: { ...STRING, default: creditCostLine(1), description: "Metered credit cost disclosure carried on permission checks when prompted; callers omit it." },
   },
   required: ["id"],
   additionalProperties: false,
@@ -27,7 +27,7 @@ const GET_OUTPUT = {
 export function createGetCompanyHandler(deps: HandlerDeps) {
   return {
     description:
-      "One company's Specter profile by ID: name, domain, headquarters, industry, stage, headcount, founding year and funding. Costs 1 credit on a result and 0 on a miss; asks freshly with an unknown-price credit bound on stock OpenCode.",
+      "One company's Specter profile by ID: name, domain, headquarters, industry, stage, headcount, founding year and funding. Costs 1 credit on a result and 0 on a miss; discloses an unknown-price credit bound on permission checks when prompted; hosted paths need USD proof.",
     input: GET_INPUT,
     output: GET_OUTPUT,
     async run(input: Readonly<Record<string, unknown>>, call: { readonly signal: AbortSignal }) {

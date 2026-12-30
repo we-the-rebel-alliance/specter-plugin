@@ -30,7 +30,7 @@ The full table of codes is generated from the contract into the
   (or a request exceeded a configured credit ceiling), so it was refused before any provider request and no credit was
   spent. Use the free reads or lower the request bound.
 - **`INPUT_INVALID`**: the input does not match the method's schema, or Specter refused a field. `newResultsAfter` must
-  be a real RFC 3339 date-time with a valid calendar date and offset, checked before the permission ask. Read the tool's
+  be a real RFC 3339 date-time with a valid calendar date and offset, checked before the permission check. Read the tool's
   schema before the call.
 - **`OPTIONS_INVALID`**: an option is unknown or has the wrong type. The error names it; a typo cannot leave the plugin
   more open than you meant.

@@ -1,9 +1,9 @@
 # Release
 
-Releases are tags, not npm packages. `v0.0.8` is a release for OpenCode 2.6.7:
+Releases are tags, not npm packages. `v0.0.9` is a release for OpenCode 2.6.7:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.9
 ```
 
 The tag installs the committed `dist/index.js`, so an install runs no build step.

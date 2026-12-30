@@ -52,8 +52,8 @@ export default Plugin.define({
     const provider = createProvider({ key: accounts.key, timeoutMs: requestTimeoutMs })
     const problems = [...accounts.problems]
     // A trusted host loads the plugin with its registration closure and keeps the strict USD requirement; stock
-    // OpenCode's plugin setup has no such closure, so paid reads run under the register's fresh forced question with
-    // an unknown-price credit bound.
+    // OpenCode's plugin setup has no such closure, so paid reads run under the register's permission checks with an
+    // unknown-price credit bound when prompted.
     const spendAuthority: SpendAuthority = hostRegister === undefined ? "plugin-local" : "host"
     const permission = {
       ...ctx.permission,

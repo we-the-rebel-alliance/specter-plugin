@@ -401,7 +401,7 @@
     "emitted": [],
     "status": {
       "name": "specter",
-      "version": "0.0.8",
+      "version": "0.0.9",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -451,5 +451,5 @@
       }
     }
   },
-  "namespace": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when asked and hosted paths need USD proof. Load specter and specter-write first."
+  "namespace": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when prompted and hosted paths need USD proof. Load specter and specter-write first."
 }

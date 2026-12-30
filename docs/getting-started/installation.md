@@ -9,18 +9,17 @@
   sees it. Specter's undeclared MCP tools follow OpenCode's permission rules under `access: "all"`, `ask-changes` asks
   freshly, `read-only` refuses them, and they may change data or spend team credits past the daily free allowance.
 - **API access for the team**, for the plugin's own tools and the feed. The team's one key is in Specter's
-  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits. Paid reads disclose an
-  unknown-price credit bound on any permission ask; hosted paths refuse without verified USD proof.
+  [API Console](https://app.tryspecter.com/settings/api-console); API use is metered in credits. Paid reads carry an unknown-price credit bound on any permission check when prompted; hosted paths refuse without verified USD proof. Permissions are allow-by-default under `options.access: "all"`; `ask-changes` prompts before mutating calls, `read-only` denies them, and explicit user OpenCode rules and the credit `dailyLimit` always apply.
 - **Node 24, and Bun 1.4 only to work on the plugin.** A consumer installs the committed `dist/index.js`, so no build
   step runs in OpenCode.
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/specter-plugin#v0.0.9
 ```
 
-`v0.0.8` is a release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
+`v0.0.9` is a release for OpenCode 2.6.7. Restart OpenCode so the plugin's setup runs.
 
 ## Sign in
 
@@ -41,7 +40,7 @@ Several accounts are one empty profile per alias, each signed in separately in `
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.9",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

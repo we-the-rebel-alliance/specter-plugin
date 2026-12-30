@@ -10,7 +10,7 @@ from loading with `OPTIONS_INVALID`, which names the option, so a typo cannot le
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before mutating methods, or deny mutating methods; OpenCode rules and effect: deny always apply. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, prompt before mutating methods, or deny mutating methods; explicit user OpenCode rules, effect: deny and the credit dailyLimit always apply. |
 | `accounts` | object | none | One profile per account alias. Each alias signs in to Specter's MCP server separately, in /mcps. |
 | `oauth` | object | none | Optional OAuth return address and client ID metadata document URL supplied by the host. When clientId is configured, both client_id and redirect_uri are sent to OpenCode. |
 | `allowUntestedHost` | boolean | `false` | Reserved. Supports OpenCode 2.6.7; any other release starts and reports untested status. |
@@ -26,15 +26,14 @@ Ask before the plugin's mutating admin methods:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.9",
       "options": { "access": "ask-changes", "requestTimeoutMs": 60000 }
     }
   ]
 }
 ```
 
-Permissions are allow-by-default under `all`; `ask-changes` asks before mutating methods and `read-only` denies them.
-A method's `effect: "deny"` and any user OpenCode `ask` or `deny` rule always apply. To make a paid read ask, add an
+Permissions are allow-by-default under `all`; `ask-changes` prompts before the mutating admin methods `accounts_add` and `accounts_remove`, and `read-only` denies them. A method's `effect: "deny"`, explicit user OpenCode `ask` or `deny` rules and the credit `dailyLimit` always apply. To make a paid read ask, add an
 OpenCode `ask` rule for its action; to block one, add a `deny` rule.
 
 Two accounts, each signed in separately in `/mcps`:
@@ -43,7 +42,7 @@ Two accounts, each signed in separately in `/mcps`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.9",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]

@@ -16,24 +16,21 @@ The agent loads the `specter` skill for the reads, and `specter-write` before a 
 | `tools.specter.status` | The plugin's state, its host range and each alias. | Free |
 | `tools.specter.accounts_list` | Every configured account alias with its server and active state. | Free |
 | `tools.specter.probe` | The team key's static unverified owner label, and nothing it reads. | Free |
-| `tools.specter.events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | Discloses an unknown-price credit bound when asked (up to 30 credits per call); hosted paths refuse without USD proof. Gap pages are uncharged |
+| `tools.specter.events_list` | The `specter.saved` feed: companies added to one saved company search since a cursor. | Carries an unknown-price credit bound on permission checks when prompted (up to 30 credits per call); hosted paths refuse without USD proof. Gap pages are uncharged |
 | `tools.specter.search_companies` | Resolve 1 to 50 domains to Specter company IDs, at most five matches a domain. | Free |
-| `tools.specter.get_company` | One company's profile by its Specter ID. | Discloses an unknown-price credit bound when asked (1 credit when it returns a profile); hosted paths refuse without USD proof |
+| `tools.specter.get_company` | One company's profile by its Specter ID. | Carries an unknown-price credit bound on permission checks when prompted (1 credit when it returns a profile); hosted paths refuse without USD proof |
 | `tools.specter.list_saved_searches` | The saved company searches shared with the API, as `{ id, label }`. | Free |
 | `tools.specter.saved_searches_snapshot` | The saved company searches as the `specter.saved-searches` table snapshot with id and label. | Free |
-| `tools.specter.saved_search_results` | One saved company search's matches, a page at a time. | Discloses an unknown-price credit bound when asked (1 credit per result, bounded by `limit`); hosted paths refuse without USD proof |
-| `tools.specter.companies_snapshot` | One saved company search's first matches as the `specter.companies` company table snapshot. | Discloses an unknown-price credit bound when asked (1 credit per row, bounded by `limit`; the source fixes 25); hosted paths refuse without USD proof |
+| `tools.specter.saved_search_results` | One saved company search's matches, a page at a time. | Carries an unknown-price credit bound on permission checks when prompted (1 credit per result, bounded by `limit`); hosted paths refuse without USD proof |
+| `tools.specter.companies_snapshot` | One saved company search's first matches as the `specter.companies` company table snapshot. | Carries an unknown-price credit bound on permission checks when prompted (1 credit per row, bounded by `limit`; the source fixes 25); hosted paths refuse without USD proof |
 
 In Code Mode every one of them is `tools.specter.<method>`, for example `await tools.specter.status()`.
 
 ## Reads, and the credits they spend
 
-`get_company`, `saved_search_results`, `companies_snapshot` and `events_list` can spend the team's credits, so they
-declare `effect: ask`; when an OpenCode `ask` rule or a grant asks, the request carries `metadata: { required: true,
-input }` with an unknown-price credit bound (`price unknown: unit credits, limit <credits>`) and no saved answer, and a
-declined ask is `PERMISSION_DENIED`. On a hosted path without independently verified finite USD proof (or over a
+`get_company`, `saved_search_results`, `companies_snapshot` and `events_list` can spend the team's credits. When an OpenCode `ask` rule or a grant prompts, the request carries `metadata: { required: true, input }` with an unknown-price credit bound (`price unknown: unit credits, limit <credits>`) and no saved answer, and a declined ask is `PERMISSION_DENIED`. On a hosted path without independently verified finite USD proof (or over a
 configured credit ceiling), they refuse with `BUDGET_EXCEEDED` before any provider request. No dollar price is invented.
-Permissions are allow-by-default:
+Permissions are allow-by-default under `options.access`:
 
 | `access` | Reads | Mutating methods (`accounts_add`, `accounts_remove`) |
 | --- | --- | --- |
@@ -41,8 +38,7 @@ Permissions are allow-by-default:
 | `ask-changes` | run | ask first |
 | `read-only` | run | off |
 
-A method's `effect: "deny"` and any user OpenCode `ask` or `deny` rule always apply; add an `ask` or `deny` rule for a
-paid read when you want it to prompt or be refused. The last matching rule wins, so an agent's own stricter rules and
+A method's `effect: "deny"`, explicit user OpenCode `ask` or `deny` rules and the credit `dailyLimit` always apply; add an `ask` or `deny` rule for a paid read when you want it to prompt or be refused. The last matching rule wins, so an agent's own stricter rules and
 your saved approvals still win. [Configuration](../configuration.md) has every option.
 
 ## Specter's own tools
