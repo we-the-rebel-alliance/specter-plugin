@@ -1,6 +1,6 @@
 // `companies_snapshot`: one saved company search's first matches as the contract's `table` snapshot for the
 // `specter.companies` source. It spends 1 credit per company Specter returns, bounded by `limit`; stock OpenCode
-// discloses an unknown-price credit bound when an OpenCode rule asks, and a hosted path refuses without USD proof.
+// discloses an unknown-price credit bound on permission checks when prompted, and a hosted path refuses without USD proof.
 import { companyView, isSavedSearchId } from "../provider/companies.js"
 import { refuse } from "../provider/errors.js"
 import { refuseDailyCreditLimit } from "../daily-limit.js"
@@ -30,7 +30,7 @@ const INPUT = {
     },
     limit: { type: "integer", minimum: 1, maximum: LIMIT_MAX, description: "How many companies to list, 1 to 100; the source fixes 25." },
     scope: { type: "object", description: "The granted scope, merged by the contract's snapshot read." },
-    cost: { ...STRING, default: creditCostLine(LIMIT_DEFAULT), description: "The unknown-price credit disclosure; callers omit it." },
+    cost: { ...STRING, default: creditCostLine(LIMIT_DEFAULT), description: "Metered credit cost disclosure carried on permission checks when prompted; callers omit it." },
   },
   required: ["searchId"],
   additionalProperties: false,
@@ -89,7 +89,7 @@ function actualCreditsOf(credits: number, fallback: number): number {
 export function createCompaniesSnapshotHandler(deps: HandlerDeps) {
   return {
     description:
-      "One saved company search's first matches as a contract table snapshot of company profiles. Costs 1 credit per row, bounded by limit (1 to 100; the source fixes 25), and discloses an unknown-price credit bound when asked.",
+      "One saved company search's first matches as a contract table snapshot of company profiles. Costs 1 credit per row, bounded by limit (1 to 100; the source fixes 25), and discloses an unknown-price credit bound on permission checks when prompted; hosted paths need USD proof.",
     input: INPUT,
     output: SNAPSHOT_TABLE_OUTPUT,
     async run(input: Readonly<Record<string, unknown>>, call: { readonly account: string; readonly signal: AbortSignal }) {

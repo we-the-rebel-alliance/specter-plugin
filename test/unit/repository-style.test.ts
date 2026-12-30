@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path: string) => readFileSync(join(root, path), "utf8")
 
 /** The README's sections, in the standard's order. */
-const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"] as const
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Capabilities", "Errors", "Development", "Release", "Licence"] as const
 
 /** The contract's five lines, in the standard's order. */
 const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
@@ -434,7 +434,7 @@ describe("the repository style", () => {
       readonly description?: string
       readonly devDependencies?: Readonly<Record<string, string>>
     }
-    expect(pkg.version).toBe("0.0.8")
+    expect(pkg.version).toBe("0.0.9")
     expect(pkg.private).toBe(true)
     const description = pkg.description ?? ""
     expect(description.length).toBeGreaterThan(0)

@@ -1,6 +1,6 @@
 ---
 name: specter-write
-description: "Before any Specter call that may spend credits: covers the access rules, the unknown-price credit bound on an ask, the daily credit limit, hosted USD refusal, and reporting measured credits without inventing USD."
+description: "Before any Specter call that may spend credits: covers the access rules, the unknown-price credit bound on a permission check when prompted, the daily credit limit, hosted USD refusal, and reporting measured credits without inventing USD."
 ---
 
 # Spending credits
@@ -13,8 +13,7 @@ one of them as a possible change or deletion.
 
 ## Paid reads
 
-`specter.saved` and `specter.companies` are declared `metered` without units, so the credit-to-USD price is unknown,
-never free and never zero. These tools may spend the team's credits and declare `effect: ask`:
+`specter.saved` and `specter.companies` are declared `metered` without units, so the credit-to-USD price is unknown, never free and never zero. These tools may spend the team's credits and carry `price unknown: unit credits, limit <credits>` in `metadata.input.cost` on a permission check when prompted:
 
 | Tool | What it spends |
 | --- | --- |
@@ -28,9 +27,7 @@ never free and never zero. These tools may spend the team's credits and declare 
 
 ## Rules
 
-- Permissions are allow-by-default under `access: "all"`; `ask-changes` asks before the plugin's mutating admin
-  methods and `read-only` denies them. To require confirmation or a refusal for a paid read, add an OpenCode `ask` or
-  `deny` rule for its action; user rules and `effect: "deny"` always apply.
+- Permissions are allow-by-default under `options.access: "all"`; `ask-changes` prompts before the plugin's mutating admin methods (`accounts_add`, `accounts_remove`) and `read-only` denies them. Explicit user OpenCode `ask` or `deny` rules and the credit `dailyLimit` always apply; a method's `effect: "deny"` also always applies. To require confirmation or a refusal for a paid read, add an OpenCode `ask` or `deny` rule for its action.
 - State what a paid call would cost and why it is useful. When an OpenCode rule or a grant asks, the request carries
   `metadata: { required: true, input }`; a refusal is `PERMISSION_DENIED` with no provider request. On stock OpenCode an
   allowed call runs and discloses its credit bound as `price unknown: unit credits, limit <credits>`, never a USD

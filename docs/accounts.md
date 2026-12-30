@@ -34,7 +34,7 @@ Add one entry to `options.accounts` per alias. Each alias becomes a server named
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.8",
+      "package": "github:we-the-rebel-alliance/specter-plugin#v0.0.9",
       "options": { "accounts": { "work": {}, "personal": {} } }
     }
   ]
@@ -79,7 +79,5 @@ unless `0`, at most `9007199254740991`), and an empty, list, non-canonical, out-
 ## Team key limits
 
 The key is the team's. Everyone who uses it spends from one credit pool and one rate limit, and Specter cannot tell who
-made a call. Paid reads disclose an unknown-price credit bound on any permission ask (a configured credit ceiling
-still refuses over-bound calls, and `options.dailyCreditLimit` caps each account's UTC day for `specter.saved` and
-`specter.companies`); hosted paths refuse before dispatch without verified USD proof. The key is sent only to Specter's REST API, in
+made a call. Paid reads carry an unknown-price credit bound on any permission check when prompted; explicit user OpenCode rules and `options.dailyCreditLimit` always apply, and a configured credit ceiling still refuses over-bound calls. `options.dailyCreditLimit` caps each account's UTC day for `specter.saved` and `specter.companies`; hosted paths refuse before dispatch without verified USD proof. The key is sent only to Specter's REST API, in
 the `X-API-Key` header, and never appears in a status line, a log line or a result.

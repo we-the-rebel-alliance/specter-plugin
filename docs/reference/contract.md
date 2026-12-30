@@ -28,7 +28,7 @@ past the daily free allowance.
 
 ## Publishes
 
-A GitHub Release for each annotated `v<version>` tag on a `master` commit whose CI passed, such as `v0.0.8`. The
+A GitHub Release for each annotated `v<version>` tag on a `master` commit whose CI passed, such as `v0.0.9`. The
 release carries the package tarball with the committed `dist/index.js`,
 the two skills and the assets, the conformance report and `SHA256SUMS`. Nothing is published to npm: a consumer pins the tag.
 

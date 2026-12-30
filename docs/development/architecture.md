@@ -50,9 +50,7 @@ saved-search id and the team key's non-secret binding tag. A changed team key, a
   `INPUT_INVALID`; 429 is `RATE_LIMITED`; a 5xx is `UNAVAILABLE`. A paid call whose post-dispatch outcome is unknown is
   reported uncertain with reconciliation guidance and no automatic retry advice.
 - `src/handlers/spend.ts` is the pre-dispatch boundary for paid reads. `specter.saved` and `specter.companies` are
-  `metered` without units, so their credit price is unknown. On stock OpenCode (`plugin-local`), the paid handlers add
-  `price unknown: unit credits, limit <credits>` to any permission ask, and allowed calls run under the person's
-  OpenCode rules (a configured credit ceiling still refuses over-bound calls). On a hosted path without an authenticated
+  `metered` without units, so their credit price is unknown. On stock OpenCode (`plugin-local`), the paid handlers add `price unknown: unit credits, limit <credits>` to any permission check when prompted, and allowed calls run under the person's OpenCode rules (a configured credit ceiling still refuses over-bound calls). On a hosted path without an authenticated
   USD spend bound and finite ceiling, they refuse with `BUDGET_EXCEEDED` before any provider fetching. Measured credits
   are never converted to USD. Free reads, key and account recovery, and the uncharged gap page stay usable.
 - `src/provider/companies.ts` checks the records and cuts them to the fields the plugin uses. A record it does not

@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/specter-plugin",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "private": true,
   "description": "Specter deal data for an agent: company profiles, saved searches, a saved-search feed and Specter's MCP tools",
   "homepage": "https://github.com/we-the-rebel-alliance/specter-plugin/blob/master/README.md",
@@ -61,7 +61,7 @@
     "plugin": {
       "name": "specter",
       "title": "Specter",
-      "summary": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when asked and hosted paths need USD proof. Load specter and specter-write first.",
+      "summary": "Specter data: company lookups, saved searches, a saved-search feed and saved-search snapshots on the team's API key, with MCP sign-in per alias. Paid credit reads disclose an unknown-price credit bound when prompted and hosted paths need USD proof. Load specter and specter-write first.",
       "vendor": {
         "id": "specter",
         "name": "Specter",
@@ -114,7 +114,7 @@
           ],
           "default": "all",
           "title": "Access",
-          "description": "How much the plugin's methods may do: everything, ask before mutating methods, or deny mutating methods; OpenCode rules and effect: deny always apply."
+          "description": "How much the plugin's methods may do: everything, prompt before mutating methods, or deny mutating methods; explicit user OpenCode rules, effect: deny and the credit dailyLimit always apply."
         },
         "accounts": {
           "type": "object",

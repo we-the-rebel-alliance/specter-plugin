@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.9] - 2026-12-30
+
+- **Tool descriptions:** updates the paid-read input descriptions to state that the metered credit cost disclosure is carried on permission checks when prompted, and aligns the `get_company`, `saved_search_results` and `companies_snapshot` descriptions with allow-by-default access.
+- **Permission prose:** removes inert `effect: ask` claims from the README, docs and skills, and describes `options.access: "all"` allow-by-default behaviour, with `ask-changes` prompting the mutating admin methods, `read-only` denying them, and explicit user OpenCode rules and the credit `dailyLimit` always applying.
+- **README and skills:** adopts the canonical ten-section README layout with separate Capabilities and Errors sections, pins install examples to `v0.0.9`, and confirms the three sources and every read method are covered in the skills.
+- **Release line:** package version and tag become `v0.0.9`; `fixtures/conformance.json` records the new version and the committed `dist/index.js` is rebuilt.
+
 ## [0.0.8] - 2026-12-30
 
 - **Contract:** upgrades `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`), rebuilds `dist/index.js` and updates `NOTICE`.

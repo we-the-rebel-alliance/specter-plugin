@@ -1,7 +1,8 @@
 // `events_list`: the saved-search feed. The register resolves the account alias (the page and cursor belong to it); the
 // provider reads with the team key and binds the cursor to the key's non-secret tag, the source and the canonical
-// saved-search id. Validation and gap pages make no provider call; a billable page asks freshly on stock OpenCode
-// with an unknown-price credit bound and runs, while a hosted path keeps the verified finite USD requirement.
+// saved-search id. Validation and gap pages make no provider call; on stock OpenCode a billable page carries an
+// unknown-price credit bound on permission checks when prompted and runs, while a hosted path keeps the verified finite
+// USD requirement.
 import { EVENTS_LIST_INPUT_SCHEMA, PAGE_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/events"
 import { refuseDailyCreditLimit } from "../daily-limit.js"
 import { ProviderError } from "../provider/errors.js"
@@ -12,7 +13,7 @@ const EVENTS_INPUT = {
   ...EVENTS_LIST_INPUT_SCHEMA,
   properties: {
     ...(EVENTS_LIST_INPUT_SCHEMA.properties as Record<string, unknown>),
-    cost: { type: "string", default: creditCostLine(25), description: "The forced confirmation's unknown-price disclosure; callers omit it." },
+    cost: { type: "string", default: creditCostLine(25), description: "Metered credit cost disclosure carried on permission checks when prompted; callers omit it." },
   },
 } as const
 

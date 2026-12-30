@@ -61,24 +61,20 @@ admins `accounts_add` and `accounts_remove`.
   Find-company-ID and saved-search list.
 - `get_company` spends 1 credit when it returns a profile (0 on a miss), `saved_search_results` spends 1 credit per
   result, bounded by `limit` (1 to 100), and `companies_snapshot` spends 1 credit per company row, bounded by `limit`
-  (the source fixes 25). The paid methods declare `effect: ask` and add `price unknown: unit credits, limit <credits>`
-  to any permission ask through `metadata: { required: true, input }` with no saved answer; a hosted path without
+  (the source fixes 25). The paid methods carry `price unknown: unit credits, limit <credits>` in `metadata.input.cost` on any permission check when prompted through `metadata: { required: true, input }` with no saved answer; a hosted path without
   independently verified finite USD proof refuses with `BUDGET_EXCEEDED` before any provider request. Input validation,
   key and account recovery, free reads and uncharged gap pages remain available.
-- Permissions are allow-by-default under `access: "all"`: every non-denied method runs without a forced prompt,
-  `ask-changes` asks before mutating methods and `read-only` denies them. A method's `effect: "deny"` and any user
-  OpenCode `ask` or `deny` rule always apply. Add a rule for a paid read when you want it to ask or be refused.
+- Permissions are allow-by-default under `options.access: "all"`: every non-denied method runs without a forced prompt, `ask-changes` prompts before the mutating admin methods `accounts_add` and `accounts_remove`, and `read-only` denies them. A method's `effect: "deny"`, explicit user OpenCode `ask` or `deny` rules and the credit `dailyLimit` always apply. Add a rule for a paid read when you want it to ask or be refused.
 - Specter's own MCP server is registered per alias under the per-alias server names. Its tools are not declared in the
   manifest, so under `access: "all"` they follow OpenCode's permission rules, `ask-changes` asks freshly, `read-only`
   refuses them, and calls past the daily free allowance may change data or spend team credits.
 
 `specter.saved` and `specter.companies` declare `cost.class: metered` without `units`, which means the unit price is
 unknown, never free and never zero. Specter publishes no verified credit-to-USD price, and no USD price is invented or
-derived. Paid handlers disclose their bounded credits on any permission ask (`get_company` up to 1 credit,
+derived. Paid handlers carry their bounded credits on any permission check when prompted (`get_company` up to 1 credit,
 `saved_search_results` up to its `limit` of 1 to 100 credits, `companies_snapshot` up to its `limit` of 25 credits, and
 `events_list` up to 30 credits per call); a configured credit ceiling refuses over-bound calls before dispatch, and
-`options.dailyCreditLimit` (`150` credits by default) caps each account's UTC day for `specter.saved` and
-`specter.companies`. A hosted path keeps the strict requirement for an independently verified spend bound and finite USD
+`options.dailyCreditLimit` (`150` credits by default) caps each account's UTC day for `specter.saved` and `specter.companies` and always applies. A hosted path keeps the strict requirement for an independently verified spend bound and finite USD
 ceiling, and refuses before dispatch without one.
 
 ## Sources

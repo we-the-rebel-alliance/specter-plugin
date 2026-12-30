@@ -46,14 +46,7 @@ may reach, and a `403 NOT_PERMITTED` says the plan excludes one. The plugin requ
 The plugin writes nothing to Specter. It declares no actions and no plan/commit pair, so no action grant is needed. The
 plugin's own methods are reads except the two account-slot admins; Specter's undeclared MCP tools follow OpenCode's
 permission rules under allow-by-default `access: "all"`, `ask-changes` asks freshly, `read-only` refuses them, and they
-may change data or spend team credits past the daily free allowance. The plugin makes no provider write itself. The own
-methods that may spend credits (`get_company`, `saved_search_results`, `companies_snapshot` and `events_list`) declare
-`effect: ask` and add their bounded credits to any permission ask as `price unknown: unit credits, limit <credits>`
-with `metadata: { required: true, input }` and no saved answer. Permissions are allow-by-default under `access: "all"`;
-`ask-changes` asks before mutating methods and `read-only` denies them, and user OpenCode `ask` or `deny` rules always
-apply. A configured credit ceiling refuses over-bound calls, `options.dailyCreditLimit` caps each account's UTC day for
-`specter.saved` and `specter.companies`, and a hosted path makes no provider request without independently verified
-finite USD proof. No USD price is invented or derived from credits, and no option or caller field can supply that proof.
+may change data or spend team credits past the daily free allowance. The plugin makes no provider write itself. The own methods that may spend credits (`get_company`, `saved_search_results`, `companies_snapshot` and `events_list`) carry their bounded credits in `metadata.input.cost` as `price unknown: unit credits, limit <credits>` on any permission check when prompted, with `metadata: { required: true, input }` and no saved answer. Permissions are allow-by-default under `options.access: "all"`; `ask-changes` prompts before the mutating admin methods `accounts_add` and `accounts_remove` and `read-only` denies them; a method's `effect: "deny"`, explicit user OpenCode `ask` or `deny` rules and the credit `dailyLimit` always apply. A configured credit ceiling refuses over-bound calls, `options.dailyCreditLimit` caps each account's UTC day for `specter.saved` and `specter.companies` and always applies, and a hosted path makes no provider request without independently verified finite USD proof. No USD price is invented or derived from credits, and no option or caller field can supply that proof.
 
 ## Reporting a vulnerability
 

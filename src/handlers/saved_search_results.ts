@@ -1,8 +1,8 @@
 // `saved_search_results`: one saved company search's matches, page by page, optionally only what was added since a moment.
-// It spends credits (1 per result returned, bounded by the page's limit of 1 to 100), so the manifest keeps
-// `effect: "ask"` and the register asks freshly every time. Stock OpenCode runs it with an unknown-price credit bound;
-// a hosted path still refuses without a verified finite USD ceiling. For a feed with a cursor, use events_list. It
-// uses the team key and takes no account alias.
+// It spends credits (1 per result returned, bounded by the page's limit of 1 to 100). On stock OpenCode it carries an
+// unknown-price credit bound on permission checks when prompted and runs under the person's rules; a hosted path still
+// refuses without a verified finite USD ceiling. For a feed with a cursor, use events_list. It uses the team key and
+// takes no account alias.
 import { companyView, isSavedSearchId } from "../provider/companies.js"
 import { refuse } from "../provider/errors.js"
 import { COMPANY_VIEW, COST, STRING, TRUST } from "./schemas.js"
@@ -61,7 +61,7 @@ const RESULTS_INPUT = {
     },
     page: { type: "integer", minimum: 0, maximum: 10_000, description: "The page to read, counting from 0." },
     limit: { type: "integer", minimum: 1, maximum: RESULTS_MAX, default: 25, description: `How many companies to return, 1 to ${RESULTS_MAX}; 25 by default.` },
-    cost: { ...STRING, default: creditCostLine(25), description: "The forced confirmation's unknown-price disclosure; callers omit it." },
+    cost: { ...STRING, default: creditCostLine(25), description: "Metered credit cost disclosure carried on permission checks when prompted; callers omit it." },
   },
   required: ["searchId"],
   additionalProperties: false,
@@ -86,7 +86,7 @@ const RESULTS_OUTPUT = {
 export function createSavedSearchResultsHandler(deps: HandlerDeps) {
   return {
     description:
-      "The companies matching one saved company search, page by page, optionally added since a moment. Costs 1 credit per result, bounded by limit (1 to 100; default 25), asks freshly with an unknown-price credit bound on stock OpenCode; hosted paths need USD proof. For a feed, use events_list.",
+      "The companies matching one saved company search, page by page, optionally added since a moment. Costs 1 credit per result, bounded by limit (1 to 100; default 25), discloses an unknown-price credit bound on permission checks when prompted; hosted paths need USD proof. For a feed, use events_list.",
     input: RESULTS_INPUT,
     output: RESULTS_OUTPUT,
     async run(input: Readonly<Record<string, unknown>>, call: { readonly signal: AbortSignal }) {

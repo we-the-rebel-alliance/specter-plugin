@@ -1,6 +1,6 @@
 // The one boundary before a Specter credit-spending read. Specter publishes no credit-to-USD price. On stock OpenCode
-// the paid read runs after the register's fresh forced question with an honest unknown-price credit bound, and a
-// user-configured credit ceiling (when present) still refuses over-bound work. A hosted path keeps the strict USD
+// the paid read carries an honest unknown-price credit bound on permission checks when prompted, and a user-configured
+// credit ceiling (when present) still refuses over-bound work. A hosted path keeps the strict USD
 // requirement: without a host-supplied independently verified spend bound and finite USD ceiling it refuses before any
 // provider request. No option, caller field, environment value or fallback invents a dollar price.
 import { refuse } from "../provider/errors.js"
@@ -59,7 +59,7 @@ export function creditCeilingOf(options: Readonly<Record<string, unknown>>): num
   return undefined
 }
 
-/** One forced-confirmation request as the register built it. Only its action and metadata are read. */
+/** One permission-check request as the register built it. Only its action and metadata are read. */
 export interface PermissionRequestLike {
   readonly action?: unknown
   readonly metadata?: unknown

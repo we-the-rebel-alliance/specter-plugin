@@ -23,8 +23,7 @@ cannot tell who made a call.
 
 - **`ACCOUNT_REQUIRED` or `ACCOUNT_UNKNOWN`**: the call names no alias, or one the options do not declare. Name one of
   the aliases `status` lists.
-- **`PERMISSION_DENIED`**: the access level or an OpenCode `ask` rule refused a call. Permissions are allow-by-default
-  under `all`; `ask-changes` asks before mutating methods and `read-only` denies them. See
+- **`PERMISSION_DENIED`**: the access level or an OpenCode `ask` rule refused a call. Permissions are allow-by-default under `all`; `ask-changes` prompts before mutating calls (`accounts_add`, `accounts_remove`) and `read-only` denies them; explicit user OpenCode rules and the credit `dailyLimit` always apply. See
   [configuration](../configuration.md) for the three levels and the rules.
 - **`BUDGET_EXCEEDED`**: a hosted paid read has no independently verified spend bound and credit-to-USD mapping (or a
   request exceeded a configured credit ceiling), so it was refused before any provider request and no credit was spent.
