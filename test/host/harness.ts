@@ -10,7 +10,7 @@ import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { OpenCodeClient } from "@opencode/client"
 import { Plugin } from "@opencode/plugin"
-import { type FakeOptions, startFakeSpecter } from "./fake-specter.js"
+import { type FakeOptions, type FakeSpecter, startFakeSpecter } from "./fake-specter.js"
 import { routeFetch } from "./route-fetch.js"
 
 const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)))
@@ -54,15 +54,17 @@ interface HostInput {
   readonly version?: string
   /** How the fake Specter behaves. */
   readonly fake?: FakeOptions
+  /** Reuse a stopped host's data root and fake to simulate a host restart against the same provider and database. */
+  readonly reuse?: { readonly root: string; readonly fake: FakeSpecter }
 }
 
 let hosts = 0
 
 export async function startHost(input: HostInput = {}) {
-  const base = join(ROOT, `host-${++hosts}`)
+  const base = input.reuse?.root ?? join(ROOT, `host-${++hosts}`)
   const work = join(base, "work")
   mkdirSync(work, { recursive: true })
-  const fake = startFakeSpecter(input.fake)
+  const fake = input.reuse?.fake ?? startFakeSpecter(input.fake)
   router.target = fake.origin
   const blockedBefore = router.blocked.length
   const config = {
@@ -92,20 +94,27 @@ export async function startHost(input: HostInput = {}) {
     client,
     location,
     fake,
+    root: base,
     probe: () => {
       const ctx = probes.get(work)
       if (!ctx) throw new Error("the probe plugin has not loaded")
       return ctx
     },
-    async close() {
+    async close(options: { readonly keepFake?: boolean } = {}) {
       await client.close()
       router.target = undefined
-      router.retired.add(fake.origin)
-      await fake.close()
       // OpenCode probes a remote server's OAuth metadata (`/.well-known/…`) itself; any other request off the machine is
       // the failure.
       const blocked = router.blocked.slice(blockedBefore).filter((url) => !/\/\.well-known\//.test(url))
-      if (blocked.length > 0) throw new Error(`the host tried to leave the machine: ${[...new Set(blocked)].join(", ")}`)
+      const leaked = blocked.length > 0 ? new Error(`the host tried to leave the machine: ${[...new Set(blocked)].join(", ")}`) : undefined
+      if (options.keepFake === true) {
+        probes.delete(work)
+        if (leaked !== undefined) throw leaked
+        return
+      }
+      router.retired.add(fake.origin)
+      await fake.close()
+      if (leaked !== undefined) throw leaked
     },
   }
   try {

@@ -32,8 +32,8 @@ let calls = 0
  * Runs one of the plugin's tools through the host's own executor, as the agent's session: any permission prompt is
  * answered `decision`, and the call's output or error is returned.
  */
-async function toolRun(host: Host, sessionID: string, method: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
-  const executor = await until(`specter_${method} is registered`, async () => (await host.probe().tool.list()).find((item) => item.id === `specter_${method}`))
+async function toolRunById(host: Host, sessionID: string, toolID: string, action: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
+  const executor = await until(`${toolID} is registered`, async () => (await host.probe().tool.list()).find((item) => item.id === toolID))
   const context = { sessionID, agent: "build", messageID: "msg_host_test", id: `call_host_test_${++calls}`, signal: new AbortController().signal, progress: async () => {} }
   let settled = false
   const result = executor
@@ -47,7 +47,7 @@ async function toolRun(host: Host, sessionID: string, method: string, input: Rec
   let askedRequest: Record<string, unknown> | undefined
   while (!settled) {
     const pending = await host.client.permission.list({ sessionID })
-    const request = pending.find((item) => item.action === `specter.${method}`)
+    const request = pending.find((item) => item.action === action)
     if (request) {
       asked = request.action
       askedRequest = request as unknown as Record<string, unknown>
@@ -57,6 +57,11 @@ async function toolRun(host: Host, sessionID: string, method: string, input: Rec
     await Promise.race([result, Bun.sleep(25)])
   }
   return { asked, askedRequest, ...(await result) }
+}
+
+/** Runs one of the plugin's own tools through the host's own executor, as the agent's session. */
+async function toolRun(host: Host, sessionID: string, method: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
+  return toolRunById(host, sessionID, `specter_${method}`, `specter.${method}`, input, decision)
 }
 
 /** A GET over plain HTTP, outside the fetch router, which allows no loopback but the fake and follows no redirect. */
@@ -69,6 +74,33 @@ function get(url: string): Promise<{ status: number; location: string | null }> 
     sent.on("error", reject)
     sent.end()
   })
+}
+
+/** Completes OpenCode's sign-in for one alias against the loopback fake and waits for its tools to be listed. */
+async function signInMcp(host: Host, alias = "work") {
+  const serverName = alias === "default" ? "specter" : `specter-${alias}`
+  const server = await until(`${serverName} asks for a sign-in`, async () => {
+    const found = await specterServer(host, serverName)
+    return found?.status.status === "needs_auth" ? found : undefined
+  })
+  const integrationID = server.integrationID!
+  const { data: integration } = await host.client.integration.get({ integrationID, location: host.location } as never)
+  const oauth = (host.client.integration as unknown as { oauth: { connect: (input: object) => Promise<{ data: { attemptID: string; url: string } }> } }).oauth
+  const { data: attempt } = await oauth.connect({ integrationID, methodID: (integration as unknown as { methods: { id: string }[] }).methods[0]!.id, location: host.location })
+  const consent = await get(attempt.url.replace(SPECTER_MCP_ORIGIN, host.fake.origin))
+  expect(consent.status).toBe(302)
+  await get(consent.location!)
+  return await until(
+    `${serverName} connects and OpenCode lists its tools`,
+    async () => {
+      const answer = await status(host)
+      const accounts = answer.ok ? (answer.output["accounts"] as { alias?: string; state?: string }[] | undefined) : undefined
+      return accounts?.some((account) => account.alias === alias && account.state === "ready") && (await host.probe().tool.list()).some((tool) => tool.id.startsWith(`specter-${alias}_`))
+        ? answer
+        : undefined
+    },
+    60_000,
+  )
 }
 
 describe("the plugin in a host", () => {
@@ -310,7 +342,7 @@ describe("the plugin in a host", () => {
         .map((tool) => tool.id)
         .filter((id) => id.startsWith("specter-work_"))
         .sort()
-      expect(vendorTools).toEqual(["specter-work_fake_other_tool", "specter-work_fake_read_tool"])
+      expect(vendorTools).toEqual(["specter-work_fake_other_tool", "specter-work_fake_read_tool", "specter-work_unknown_read_tool", "specter-work_unknown_write_tool"])
       // OpenCode 2.6.7 probes `server/discover` first when the server declares no protocol, and the 401 is the challenge
       // that starts the sign-in. The host may send one legacy `initialize` fallback after that 401; standard §8 item 4
       // says no `initialize` follows. That is a host/standard discrepancy, not a plugin behaviour. The 401-final rule
@@ -413,9 +445,11 @@ describe("the plugin in a host", () => {
       expect(paid.ok).toBe(true)
       expect(paid.ok && (paid.value.output as { cost: { credits: number } }).cost).toEqual({ credits: 1 })
 
-      // The plugin declares no write route of its own, and an unknown method is refused.
+      // The plugin declares no write route of its own, and an unknown method is refused with no provider effect.
+      const beforeUnknown = host.fake.requests.length
       const unknownMethod = await rpc(host, "create_company", {}, sessionID)
       expect(unknownMethod.ok).toBe(false)
+      expect(host.fake.requests.length, "an unknown method made no provider calls").toBe(beforeUnknown)
     } finally {
       await host.close()
     }
@@ -437,24 +471,253 @@ describe("the plugin in a host", () => {
     }
   }, 240_000)
 
-  test("a user ask rule prompts a paid read with its credit bound and a refusal stops it; a free read still runs", async () => {
+  test("a user ask rule prompts each paid read with its credit bound; a rejection makes zero provider calls and an approval reads the synthetic fixture", async () => {
     const host = await startHost({ options: { access: "all", accounts: { work: {} } } })
     try {
       host.fake.keys.add(TEAM_KEY)
       await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
-      const askSession = await sessionWithRules(host, [{ action: "specter.get_company", resource: "*", effect: "ask" }])
-      const denied = await toolRun(host, askSession, "get_company", { id: FAKE_COMPANY.id }, "reject")
-      expect(denied.asked).toBe("specter.get_company")
-      expect(denied.askedRequest).toMatchObject({ save: ["default:*"], metadata: { required: true, input: { cost: "price unknown: unit credits, limit 1" } } })
-      expect(denied.ok).toBe(false)
-      expect(host.fake.requests.filter((request) => request.path === `/api/v1/companies/${FAKE_COMPANY.id}`)).toEqual([])
-      const approved = await toolRun(host, askSession, "get_company", { id: FAKE_COMPANY.id }, "once")
-      expect(approved.asked).toBe("specter.get_company")
-      expect(approved.ok).toBe(true)
+      const since = new Date(Date.now() - 86_400_000).toISOString()
+      const cases = [
+        {
+          method: "get_company",
+          input: { id: FAKE_COMPANY.id },
+          account: "default",
+          cost: "price unknown: unit credits, limit 1",
+          path: `/api/v1/companies/${FAKE_COMPANY.id}`,
+          verify: (output: Record<string, unknown>) =>
+            expect(output).toMatchObject({ company: { id: FAKE_COMPANY.id, name: FAKE_COMPANY.organization_name }, cost: { credits: 1 } }),
+        },
+        {
+          method: "saved_search_results",
+          input: { searchId: "5432" },
+          account: "default",
+          cost: "price unknown: unit credits, limit 25",
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) =>
+            expect(output).toMatchObject({
+              searchId: "5432",
+              page: 0,
+              limit: 25,
+              truncated: false,
+              companies: [{ id: FAKE_COMPANY.id, name: FAKE_COMPANY.organization_name }],
+              cost: { credits: 1 },
+            }),
+        },
+        {
+          method: "companies_snapshot",
+          input: { account: "work", source: "companies", searchId: "5432", limit: 25 },
+          account: "work",
+          cost: "price unknown: unit credits, limit 25",
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) =>
+            expect(output).toMatchObject({
+              account: "work",
+              data: { rows: [{ id: FAKE_COMPANY.id, name: FAKE_COMPANY.organization_name }], rowCount: 1, truncated: false },
+              cost: { units: [{ per: "company", count: 1 }] },
+            }),
+        },
+        {
+          method: "events_list",
+          input: { account: "work", source: "saved", scope: { search: "5432" }, since, limit: 100 },
+          account: "work",
+          cost: "price unknown: unit credits, limit 25",
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) =>
+            expect(output).toMatchObject({
+              account: "work",
+              source: "saved",
+              scope: { search: "5432" },
+              events: [{ external_id: `company:${FAKE_COMPANY.id}`, title: FAKE_COMPANY.organization_name }],
+              cost: { units: [{ per: "company", count: 1 }] },
+            }),
+        },
+      ] as const
+      const askSession = await sessionWithRules(
+        host,
+        cases.map((item) => ({ action: `specter.${item.method}`, resource: "*", effect: "ask" as const })),
+      )
+      for (const item of cases) {
+        const before = host.fake.requests.length
+        const denied = await toolRun(host, askSession, item.method, item.input, "reject")
+        expect(denied.asked, item.method).toBe(`specter.${item.method}`)
+        expect(denied.askedRequest, item.method).toMatchObject({
+          save: [`${item.account}:*`],
+          metadata: { required: true, input: { cost: item.cost } },
+        })
+        expect(denied.askedRequest, item.method).not.toHaveProperty("metadata.input.usd")
+        expect(denied.ok, item.method).toBe(false)
+        if (!denied.ok) expect(denied.error, item.method).toMatch(/PERMISSION_DENIED|rejected/i)
+        expect(host.fake.requests.length, `${item.method} rejection made zero provider calls`).toBe(before)
+      }
+      for (const item of cases) {
+        const before = host.fake.requests.length
+        const approved = await toolRun(host, askSession, item.method, item.input, "once")
+        expect(approved.asked, item.method).toBe(`specter.${item.method}`)
+        expect(approved.ok, item.method).toBe(true)
+        if (!approved.ok) continue
+        item.verify(approved.value.output as Record<string, unknown>)
+        const sent = host.fake.requests.slice(before)
+        expect(
+          sent.map((request) => `${request.method} ${request.path}`),
+          item.method,
+        ).toEqual([`GET ${item.path}`])
+      }
       const freeSession = await session(host)
-      expect((await toolRun(host, freeSession, "list_saved_searches", {})).ok).toBe(true)
+      const free = await toolRun(host, freeSession, "list_saved_searches", {})
+      expect(free.asked).toBeUndefined()
+      expect(free.ok).toBe(true)
     } finally {
       await host.close()
+    }
+  }, 300_000)
+
+  test("undeclared MCP read and write tools are discovered but refused under read-only and declined ask-changes without dispatch", async () => {
+    const expectedTools = ["specter-work_fake_other_tool", "specter-work_fake_read_tool", "specter-work_unknown_read_tool", "specter-work_unknown_write_tool"]
+    const unknownTools = ["specter-work_unknown_read_tool", "specter-work_unknown_write_tool"]
+    const readOnly = await startHost({ options: { access: "read-only", accounts: { work: {} } } })
+    try {
+      await signInMcp(readOnly, "work")
+      const tools = (
+        await until("all invented MCP tools are listed", async () => {
+          const ids = (await readOnly.probe().tool.list())
+            .map((tool) => tool.id)
+            .filter((id) => id.startsWith("specter-work_"))
+            .sort()
+          return ids.length === expectedTools.length ? ids : undefined
+        })
+      ).sort()
+      expect(tools).toEqual(expectedTools)
+      const sessionID = await session(readOnly)
+      const before = readOnly.fake.requests.length
+      for (const toolID of unknownTools) {
+        const result = await toolRunById(readOnly, sessionID, toolID, toolID, { name: "Acme" }, "reject")
+        expect(result.asked, toolID).toBeUndefined()
+        expect(result.ok, toolID).toBe(false)
+        if (!result.ok) expect(result.error, toolID).toMatch(/Permission denied: specter refuses .* because the plugin's access is read-only/)
+      }
+      expect(readOnly.fake.requests.length, "read-only refusals made no provider calls").toBe(before)
+      expect(readOnly.fake.requests.filter((request) => request.rpc === "tools/call")).toEqual([])
+      expect(readOnly.fake.requests.filter((request) => request.path.startsWith("/api/"))).toEqual([])
+    } finally {
+      await readOnly.close()
+    }
+
+    const ask = await startHost({ options: { access: "ask-changes", accounts: { work: {} } } })
+    try {
+      await signInMcp(ask, "work")
+      await until("all invented MCP tools are listed", async () => {
+        const ids = (await ask.probe().tool.list())
+          .map((tool) => tool.id)
+          .filter((id) => id.startsWith("specter-work_"))
+        return ids.length === expectedTools.length ? ids : undefined
+      })
+      const sessionID = await session(ask)
+      for (const toolID of unknownTools) {
+        const before = ask.fake.requests.length
+        const denied = await toolRunById(ask, sessionID, toolID, toolID, { name: "Acme" }, "reject")
+        expect(denied.asked, toolID).toBe(toolID)
+        expect(denied.askedRequest, toolID).toMatchObject({ metadata: { required: true } })
+        expect(denied.askedRequest, toolID).not.toHaveProperty("save")
+        expect(denied.ok, toolID).toBe(false)
+        expect(ask.fake.requests.length, `${toolID} declined ask made no provider calls`).toBe(before)
+      }
+      const beforeApprove = ask.fake.requests.length
+      const approved = await toolRunById(ask, sessionID, "specter-work_unknown_read_tool", "specter-work_unknown_read_tool", { name: "Acme" }, "once")
+      expect(approved.asked).toBe("specter-work_unknown_read_tool")
+      expect(approved.ok).toBe(true)
+      const sent = ask.fake.requests.slice(beforeApprove)
+      expect(sent.filter((request) => request.rpc === "tools/call")).toMatchObject([{ rpc: "tools/call", tool: "unknown_read_tool" }])
+      expect(sent.filter((request) => request.path.startsWith("/api/"))).toEqual([])
+      expect(ask.fake.requests.filter((request) => request.rpc === "tools/call" && request.tool === "unknown_write_tool")).toEqual([])
+    } finally {
+      await ask.close()
+    }
+  }, 300_000)
+
+  test("event continuation follows overlapping pages across a host restart under the selected account without duplicates or skips", async () => {
+    const companies = Array.from({ length: 7 }, (_, index) => {
+      const id = `probe-company-${index + 1}`
+      return {
+        ...FAKE_COMPANY,
+        id,
+        organization_name: `Probe Company ${index + 1}`,
+        website: { domain: `${id}.example`, url: `https://${id}.example` },
+      }
+    })
+    const options = { access: "all", accounts: { work: {}, personal: {} } }
+    const host = await startHost({ options, fake: { results: { "5432": companies } } })
+    let restarting: Host | undefined
+    let firstClosed = false
+    try {
+      host.fake.keys.add(TEAM_KEY)
+      await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key: TEAM_KEY, label: "team", location: host.location } as never)
+      const sessionID = await session(host)
+      const since = new Date(Math.floor((Date.now() - 86_400_000) / 1000) * 1000).toISOString()
+      const first = await toolRun(host, sessionID, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, since, limit: 2 }, "once")
+      expect(first.asked).toBeUndefined()
+      expect(first.ok).toBe(true)
+      if (!first.ok) return
+      const firstPage = first.value.output as { account: string; events: { external_id: string }[]; cursor: string; more: boolean }
+      expect(firstPage.account).toBe("work")
+      expect(firstPage.events.map((event) => event.external_id)).toEqual(["company:probe-company-1", "company:probe-company-2"])
+      expect(firstPage.more).toBe(true)
+      expect([...new Set(firstPage.events.map((event) => event.external_id))]).toHaveLength(2)
+
+      firstClosed = true
+      await host.close({ keepFake: true })
+      restarting = await startHost({ options, reuse: { root: host.root, fake: host.fake } })
+      const restarted = restarting
+      const restartedSession = await session(restarted)
+
+      // The cursor stays bound to its account: another alias is refused before any provider read.
+      const crossedBefore = restarted.fake.requests.length
+      const crossed = await toolRun(
+        restarted,
+        restartedSession,
+        "events_list",
+        { account: "personal", source: "saved", scope: { search: "5432" }, cursor: firstPage.cursor, limit: 2 },
+        "once",
+      )
+      expect(crossed.ok).toBe(false)
+      expect(!crossed.ok && crossed.error).toMatch(/CURSOR_INVALID/)
+      expect(restarted.fake.requests.length, "a crossed cursor made no provider calls").toBe(crossedBefore)
+
+      const delivered = [...firstPage.events.map((event) => event.external_id)]
+      let cursor = firstPage.cursor
+      let more = true
+      let pages = 0
+      while (more) {
+        const result = await toolRun(restarted, restartedSession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor, limit: 2 }, "once")
+        expect(result.asked).toBeUndefined()
+        expect(result.ok).toBe(true)
+        if (!result.ok) return
+        const output = result.value.output as { account: string; events: { external_id: string }[]; cursor: string; more: boolean }
+        expect(output.account).toBe("work")
+        delivered.push(...output.events.map((event) => event.external_id))
+        cursor = output.cursor
+        more = output.more
+        pages += 1
+        expect(pages).toBeLessThan(20)
+      }
+      expect(delivered).toEqual(companies.map((company) => `company:${company.id}`))
+      expect(new Set(delivered).size).toBe(delivered.length)
+
+      const resultRequests = restarted.fake.requests.filter((request) => request.path === "/api/v1/searches/companies/5432/results")
+      expect(resultRequests).toHaveLength(7)
+      const queries = resultRequests.map((request) => request.query)
+      expect(queries).toEqual([
+        { new_results_after: since, page: "0", limit: "2" },
+        { new_results_after: since, page: "0", limit: "2" },
+        { new_results_after: since, page: "1", limit: "2" },
+        { new_results_after: since, page: "0", limit: "4" },
+        { new_results_after: since, page: "2", limit: "2" },
+        { new_results_after: since, page: "1", limit: "3" },
+        { new_results_after: since, page: "3", limit: "2" },
+      ])
+    } finally {
+      if (restarting !== undefined) await restarting.close()
+      else if (!firstClosed) await host.close()
+      else await host.fake.close()
     }
   }, 300_000)
 
