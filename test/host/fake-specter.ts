@@ -16,10 +16,16 @@
 export const SPECTER_MCP_ORIGIN = "https://mcp.tryspecter.com"
 /** The one scope Specter's challenge and metadata name. */
 const SCOPES = ["openid"] as const
-/** Invented tools, standing in for Specter's until the capture: names no Specter server is known to serve. */
+/**
+ * Invented tools, standing in for Specter's until the capture: names no Specter server is known to serve. The two
+ * `fake_*` tools stand for the vendor's known tools; `unknown_read_tool` and `unknown_write_tool` are undeclared in the
+ * manifest, so the plugin must refuse them under read-only and never dispatch them after a declined ask.
+ */
 const FAKE_TOOLS = [
-  { name: "fake_read_tool", description: "An invented read", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
+  { name: "fake_read_tool", description: "An invented tool", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
   { name: "fake_other_tool", description: "An invented tool", annotations: {}, inputSchema: { type: "object", properties: {} } },
+  { name: "unknown_read_tool", description: "An invented undeclared read", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { name: { type: "string" } } } },
+  { name: "unknown_write_tool", description: "An invented undeclared write", annotations: { destructiveHint: true }, inputSchema: { type: "object", properties: { name: { type: "string" } } } },
 ] as const
 
 /**
@@ -52,7 +58,10 @@ export const FAKE_COMPANY = {
 interface FakeRequest {
   readonly method: string
   readonly path: string
+  readonly query: Readonly<Record<string, string>>
   readonly rpc?: string
+  /** The tool name on a JSON-RPC `tools/call`, when one was sent. */
+  readonly tool?: string
   readonly apiKey: boolean
   readonly bearer: boolean
 }
@@ -67,13 +76,15 @@ interface SignIn {
   readonly resource: string | null
 }
 
-interface FakeSpecter {
+export interface FakeSpecter {
   readonly origin: string
   readonly requests: FakeRequest[]
   /** While true, an MCP request without a token this fake issued gets 401 with Specter's bearer challenge. */
   challenge: boolean
   /** The team keys the REST API accepts. */
   readonly keys: Set<string>
+  /** The companies each saved search returns, in order; tests may change a list between calls. */
+  readonly savedResults: Record<string, Record<string, unknown>[]>
   /** Each authorization request, in order. */
   readonly signIns: SignIn[]
   /** Each token request's grant type and whether it carried a PKCE verifier, in order. */
@@ -122,6 +133,8 @@ export interface FakeOptions {
    * registration as the only route, to test that one too.
    */
   readonly cimd?: boolean
+  /** Saved-search results to serve, keyed by search id; defaults to search 5432 holding FAKE_COMPANY. */
+  readonly results?: Readonly<Record<string, readonly Record<string, unknown>[]>>
 }
 
 export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
@@ -132,7 +145,11 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
   const registered = new Set<string>()
   const issued = new Set<string>()
   let codes = 0
-  const fake = { challenge: true, keys: new Set<string>() } as FakeSpecter
+  const savedResults: Record<string, Record<string, unknown>[]> = {}
+  for (const [searchId, companies] of Object.entries(options.results ?? { "5432": [FAKE_COMPANY] })) {
+    savedResults[searchId] = companies.map((company) => ({ ...company }))
+  }
+  const fake = { challenge: true, keys: new Set<string>(), savedResults } as FakeSpecter
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => Response.json(body, { status, headers })
 
   const answer = (message: Message) => {
@@ -203,7 +220,13 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
     async fetch(request) {
       const url = new URL(request.url)
       const authorization = request.headers.get("authorization") ?? ""
-      const base = { method: request.method, path: url.pathname, apiKey: request.headers.has("x-api-key"), bearer: /^Bearer\s/i.test(authorization) }
+      const base = {
+        method: request.method,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        apiKey: request.headers.has("x-api-key"),
+        bearer: /^Bearer\s/i.test(authorization),
+      }
       if (url.pathname.startsWith("/.well-known/") || ["/register", "/authorize", "/token", "/revoke"].includes(url.pathname)) {
         requests.push(base)
         return signIn(request, url)
@@ -212,7 +235,10 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
         const body = request.method === "POST" ? ((await request.json().catch(() => undefined)) as Message | Message[] | undefined) : undefined
         const messages = body === undefined ? [] : Array.isArray(body) ? body : [body]
         if (messages.length === 0) requests.push(base)
-        for (const message of messages) requests.push({ ...base, rpc: message.method })
+        for (const message of messages) {
+          const tool = message.method === "tools/call" && typeof message.params?.name === "string" ? { tool: message.params.name } : {}
+          requests.push({ ...base, rpc: message.method, ...tool })
+        }
         const token = authorization.replace(/^Bearer\s+/i, "")
         if (fake.challenge && !issued.has(token)) return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": CHALLENGE } })
         if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } })
@@ -240,7 +266,17 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
         return json(200, (body.to_resolve ?? []).map((item) => ({ query: { domain: item.domain }, matches: item.domain === FAKE_COMPANY.website.domain ? [{ id: FAKE_COMPANY.id, name: FAKE_COMPANY.organization_name, domain: item.domain, hq: FAKE_COMPANY.hq, founded_year: 2019, match_confidence: 1 }] : [] })), requestId)
       }
       if (url.pathname === `/api/v1/companies/${FAKE_COMPANY.id}` && request.method === "GET") return json(200, FAKE_COMPANY, requestId)
-      if (/^\/api\/v1\/searches\/companies\/5432\/results$/.test(url.pathname) && request.method === "GET") return json(200, [FAKE_COMPANY], requestId)
+      const results = /^\/api\/v1\/searches\/companies\/([0-9]+)\/results$/.exec(url.pathname)
+      if (results !== null && request.method === "GET") {
+        const key = request.headers.get("x-api-key")
+        if (!key || !fake.keys.has(key)) return json(401, { errorCode: "API_KEY_NOT_VALID", message: "API key present, but not valid" }, requestId)
+        const page = Number.parseInt(url.searchParams.get("page") ?? "0", 10)
+        const limit = Number.parseInt(url.searchParams.get("limit") ?? "25", 10)
+        const all = fake.savedResults[results[1]!] ?? []
+        const start = Number.isSafeInteger(page) && page >= 0 ? page * (Number.isSafeInteger(limit) && limit > 0 ? limit : 25) : 0
+        const size = Number.isSafeInteger(limit) && limit > 0 ? limit : 25
+        return json(200, all.slice(start, start + size), requestId)
+      }
       return failed("NOT_FOUND")
     },
   })
