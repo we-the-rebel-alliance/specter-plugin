@@ -281,12 +281,17 @@ export function startFakeSpecter(options: FakeOptions = {}): FakeSpecter {
     },
   })
 
+  let closed = false
   return Object.assign(fake, {
     origin: `http://127.0.0.1:${server.port}`,
     requests,
     signIns,
     tokens,
     discovery,
-    close: () => server.stop(true),
+    close: async () => {
+      if (closed) return
+      closed = true
+      await server.stop(true)
+    },
   })
 }

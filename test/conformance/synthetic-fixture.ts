@@ -141,6 +141,46 @@ function invalidState(what: string): never {
   throw new Error(`SPECTER_FIXTURE_STATE_INVALID: ${what}`)
 }
 
+function invalidFixture(what: string): never {
+  throw new Error(`SPECTER_FIXTURE_INVALID: ${what}`)
+}
+
+function assertFrozenFixtureData(value: unknown, where: string, active = new Set<object>()): void {
+  if (value === null) return
+  const kind = typeof value
+  if (kind === "string" || kind === "boolean") return
+  if (kind === "number") {
+    if (!Number.isFinite(value)) invalidFixture(`${where} is not a finite number`)
+    return
+  }
+  if (kind !== "object") invalidFixture(`${where} is not JSON data`)
+  const object = value as object
+  if (active.has(object)) invalidFixture(`${where} contains a cycle`)
+  if (!Object.isFrozen(object)) invalidFixture(`${where} is not frozen`)
+  const array = Array.isArray(object)
+  if (array) {
+    if (Object.getPrototypeOf(object) !== Array.prototype) invalidFixture(`${where} is not a plain array`)
+    const keys = Reflect.ownKeys(object)
+    if (keys.length !== (object as unknown[]).length + 1) invalidFixture(`${where} is not a dense plain array`)
+  } else if (Object.getPrototypeOf(object) !== Object.prototype && Object.getPrototypeOf(object) !== null) {
+    invalidFixture(`${where} is not a plain object`)
+  }
+  active.add(object)
+  for (const key of Reflect.ownKeys(object)) {
+    const descriptor = Object.getOwnPropertyDescriptor(object, key)
+    if (descriptor === undefined || descriptor.configurable || !("value" in descriptor) || descriptor.writable) {
+      invalidFixture(`${where} has a mutable, accessor or non-data own descriptor`)
+    }
+    if (array && key === "length") {
+      if (descriptor.enumerable) invalidFixture(`${where} has an enumerable array length`)
+      continue
+    }
+    if (typeof key !== "string" || !descriptor.enumerable) invalidFixture(`${where} has a hidden or non-string own key`)
+    assertFrozenFixtureData(descriptor.value, `${where}.${key}`, active)
+  }
+  active.delete(object)
+}
+
 const exactKeys = (value: Record<string, unknown>, keys: readonly string[], where: string): void => {
   if (Object.keys(value).sort().join(",") !== [...keys].sort().join(",")) invalidState(`${where} does not carry exactly ${keys.join(", ")}`)
 }
@@ -149,6 +189,8 @@ const nonEmptyText = (value: unknown): value is string => typeof value === "stri
 const safeNonNegative = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 const isRfc3339 = (value: string): boolean => RFC3339.test(value) && !Number.isNaN(Date.parse(value))
+const CANONICAL_DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
+const isCanonicalDomain = (value: unknown): value is string => typeof value === "string" && value.length <= 253 && CANONICAL_DOMAIN.test(value)
 
 const EXPECTED_SEARCHES: ReadonlyMap<
   string,
@@ -169,6 +211,10 @@ const EXPECTED_COMPANY_RESULTS: ReadonlyMap<string, readonly SpecterSavedResult[
   ],
   ["7788", [{ company_id: "badger-co", added_at: "2026-12-31T09:00:03.000Z" }]],
 ])
+const EXPECTED_BASE_RESOLVES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "hedgehog.example": Object.freeze(["hedgehog-co"]),
+  "otter.example": Object.freeze(["otter-co"]),
+})
 const REQUIRED_COMPANIES = ["hedgehog-co", "otter-co", "badger-co"] as const
 
 const COMPANY_KEYS = new Set([
@@ -199,9 +245,7 @@ function validateCompany(id: string, company: unknown): void {
     const url = company["website"]["url"]
     if (domain !== undefined && !nonEmptyText(domain)) invalidState(`company ${id} website domain is malformed`)
     if (url !== undefined && !nonEmptyText(url)) invalidState(`company ${id} website url is malformed`)
-    if (domain !== undefined && !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
-      invalidState(`company ${id} website domain is not canonical`)
-    }
+    if (domain !== undefined && !isCanonicalDomain(domain)) invalidState(`company ${id} website domain is not canonical`)
     if (url !== undefined && !/^https:\/\//.test(url)) invalidState(`company ${id} website url is malformed`)
   }
   if (company["hq"] !== undefined) {
@@ -270,6 +314,9 @@ export function validateSpecterFixtureState(state: unknown): asserts state is Sp
   if (!plain(state["companies"])) invalidState("companies is not an object")
   const companyIds = new Set(Object.keys(state["companies"]))
   for (const id of REQUIRED_COMPANIES) if (!companyIds.has(id)) invalidState(`companies is missing sibling ${id}`)
+  for (const id of REQUIRED_COMPANIES) {
+    if (!isDeepStrictEqual(state["companies"][id], COMPANY_RECORDS[id])) invalidState(`companies.${id} substitutes a complete expected baseline record`)
+  }
   const websiteDomains = new Map<string, string[]>()
   for (const [id, company] of Object.entries(state["companies"])) {
     validateCompany(id, company)
@@ -314,8 +361,13 @@ export function validateSpecterFixtureState(state: unknown): asserts state is Sp
   if (!plain(state["resolves"])) invalidState("resolves is not an object")
   const expectedDomains = [...websiteDomains.keys()].sort()
   if (Object.keys(state["resolves"]).sort().join(",") !== expectedDomains.join(",")) invalidState("resolves does not carry exactly every company website domain")
+  for (const [domain, expectedIds] of Object.entries(EXPECTED_BASE_RESOLVES)) {
+    if (!Object.hasOwn(state["resolves"], domain) || !isDeepStrictEqual(state["resolves"][domain], expectedIds)) {
+      invalidState(`resolves.${domain} substitutes a complete expected baseline resolution`)
+    }
+  }
   for (const [domain, ids] of Object.entries(state["resolves"])) {
-    if (!nonEmptyText(domain) || !Array.isArray(ids) || ids.length === 0) invalidState(`resolves.${domain} is malformed`)
+    if (!isCanonicalDomain(domain) || !Array.isArray(ids) || ids.length === 0) invalidState(`resolves.${domain} is malformed`)
     if (new Set(ids).size !== ids.length) invalidState(`resolves.${domain} repeats a company`)
     for (const id of ids) if (typeof id !== "string" || !companyIds.has(id)) invalidState(`resolves.${domain} names an unknown company`)
     for (const id of websiteDomains.get(domain) ?? []) if (!ids.includes(id)) invalidState(`resolves.${domain} is missing sibling ${id}`)
@@ -431,8 +483,8 @@ function handleSpecterFixtureFetch(request: SyntheticFetchRequest, state: Specte
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) return error(400, "VALIDATION_ERROR", "to_resolve must be a non-empty list")
     const domains: string[] = []
     for (const item of items) {
-      if (!plain(item) || Object.keys(item).join(",") !== "domain" || typeof item["domain"] !== "string" || item["domain"] === "") {
-        return error(400, "VALIDATION_ERROR", "Each resolve item must carry only a domain")
+      if (!plain(item) || Object.keys(item).join(",") !== "domain" || !isCanonicalDomain(item["domain"])) {
+        return error(400, "VALIDATION_ERROR", "Each resolve item must carry only a canonical domain")
       }
       domains.push(item["domain"])
     }
@@ -520,7 +572,7 @@ export function createFixture(
   }
   if (controls.options !== undefined) spec["options"] = structuredClone(controls.options)
   if (controls.mcpStatus !== undefined) spec["mcpStatus"] = structuredClone(controls.mcpStatus)
-  if (typeof spec["fetch"] !== "function") throw new Error("SPECTER_FIXTURE_INVALID: the fixture has no provider fetch callback")
+  if (typeof spec["fetch"] !== "function") invalidFixture("the fixture has no provider fetch callback")
   const expected = structuredClone({
     plugin: spec["plugin"],
     accounts: spec["accounts"],
@@ -552,19 +604,33 @@ export function createFixture(
     !isDeepStrictEqual(spec["options"], expected["options"]) ||
     !isDeepStrictEqual(spec["mcpStatus"], expected["mcpStatus"])
   ) {
-    throw new Error("SPECTER_FIXTURE_INVALID: the factory altered the fixture callbacks or data passed to it")
+    invalidFixture("the factory altered the fixture callbacks or data passed to it")
   }
-  if (
-    !plain(fixture) ||
-    Object.keys(fixture).sort().join(",") !== "accounts,expectedEffects,inputs,kind,plugin,state" ||
-    fixture.kind !== "synthetic-provider-fixture" ||
-    fixture.plugin !== expected["plugin"] ||
-    !isDeepStrictEqual(fixture.accounts, expected["accounts"]) ||
-    !isDeepStrictEqual(fixture.state, expected["state"]) ||
-    !isDeepStrictEqual(fixture.inputs, expected["inputs"]) ||
-    !isDeepStrictEqual(fixture.expectedEffects, expected["expectedEffects"])
-  ) {
-    throw new Error("SPECTER_FIXTURE_INVALID: the factory returned a substituted plugin, accounts, state, inputs or expected effects")
+  if (!plain(fixture)) invalidFixture("the factory did not return a fixture object")
+  assertFrozenFixtureData(fixture, "fixture")
+  const actualKeys = Reflect.ownKeys(fixture as object) as string[]
+  const baseKeys = ["accounts", "expectedEffects", "inputs", "kind", "plugin", "state"]
+  const hasOptions = actualKeys.includes("options")
+  const hasMcpStatus = actualKeys.includes("mcpStatus")
+  if (hasOptions !== hasMcpStatus) invalidFixture("the factory returned only one of options and mcpStatus")
+  const expectedReturnedKeys = hasOptions ? [...baseKeys, "options", "mcpStatus"].sort() : baseKeys
+  if ([...actualKeys].sort().join(",") !== expectedReturnedKeys.join(",")) {
+    invalidFixture("the factory returned missing, extra or hidden fixture fields")
+  }
+  const expectedReturned: Record<string, unknown> = {
+    kind: "synthetic-provider-fixture",
+    plugin: expected["plugin"],
+    accounts: expected["accounts"],
+    state: expected["state"],
+    inputs: expected["inputs"],
+    expectedEffects: expected["expectedEffects"],
+    ...(hasOptions ? { options: expected["options"] ?? {}, mcpStatus: expected["mcpStatus"] ?? {} } : {}),
+  }
+  for (const key of Object.keys(expectedReturned)) {
+    const descriptor = Object.getOwnPropertyDescriptor(fixture as object, key)
+    if (descriptor === undefined || !("value" in descriptor) || !isDeepStrictEqual(descriptor.value, expectedReturned[key])) {
+      invalidFixture(`the factory returned a substituted ${key} or fixture field`)
+    }
   }
   return fixture
 }

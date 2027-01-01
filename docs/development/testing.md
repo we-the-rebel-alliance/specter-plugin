@@ -44,28 +44,44 @@ must pass. Never commit a real company, person, key or token.
 ## Programmatic synthetic fixture
 
 `test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)`. The default uses
-the pinned contract's public factory; a caller can pass the matching public factory so the fixture and
-`runConformance` share one trust identity. Newer-kit `options` and `mcpStatus` are passed only when the caller supplies
-them through the optional controls. The fixture declares the two synthetic aliases `work` and `personal`, exact positive
-inputs for every own method, independent provider state for searches, companies, saved results, domain resolution and
-credits, and the Specter REST adapter. The plugin writes nothing to Specter and declares no mock MCP or provider
-mutations, so `expectedEffects` stays empty; dynamic account slots are real host-local effects and not provider writes.
-The account template is deeply frozen and every provider state copy is independent. The adapter validates complete
-state before and after every read, including credits, company fields, search ownership, search totals, complete saved
-result rows and sibling searches, companies, resolutions and saved results, and honours `new_results_after` retention
-and filtering. It also validates host, credential, method, path, query, body and payload, preserves caller values,
+the pinned contract's public factory; a caller can pass the matching public factory as the sole argument, once, so the
+fixture and `runConformance` share one trust identity. `createFixture` captures an immutable independent reference before
+calling the factory and validates the returned public fixture's exact own data descriptors, recursively frozen public
+contents, plugin identity, accounts, state, inputs and expected effects. Newer-kit `options` and `mcpStatus` are passed
+only when the caller supplies them through optional controls; when a newer factory returns them they must both be present
+and deeply frozen with only the expected values, while pinned results without them remain accepted. The fixture declares
+the two synthetic aliases `work` and `personal`, exact positive inputs for every own method, independent provider state
+for searches, companies, saved results, domain resolution and credits, and the Specter REST adapter. The plugin writes
+nothing to Specter and declares no mock MCP or provider mutations, so `expectedEffects` stays empty; dynamic account slots
+are real host-local effects and not provider writes. The account template is deeply frozen and every provider state copy
+is independent. Validation compares complete baseline company records and resolutions against independent expected
+constants, plus search metadata and totals, complete saved result rows and sibling searches, credits and canonical
+domains; extra companies and result rows are accepted only as additions. The adapter honours `new_results_after`
+retention and filtering, validates host, credential, method, path, query, body and payload, preserves caller values,
 counts failed attempts separately from application, and never mutates state or records an effect. The loopback face
-preserves the original full URL for every attempt, including wrong hosts, wrong ports, failed credentials and unknown
-paths. Only credential-free host MCP protocol requests to the exact `https://mcp.tryspecter.com` origin are setup;
-wrong ports, other origins and credentialed requests are counted fixture attempts.
+preserves the original full URL and records every HTTP attempt before body reading, parsing or adapter processing,
+including credential-free exact-origin host MCP protocol setup, wrong hosts, wrong ports, failed credentials and unknown
+paths. Only credential-free setup requests to the exact `https://mcp.tryspecter.com` origin receive MCP discovery,
+challenge or refusal responses; wrong ports, other origins and credentialed requests are rejected as fixture attempts.
+Host tests never clear or rebase the attempt log across restarts; they compare complete independent expected state at
+each step, exact expected server integration identities, exact account listings and the durable SQLite dynamic-account
+records, including after a declined add is reopened.
 
-The fixture tests cover adapter responses and rejections directly. The host tests add `fixture-backed host:` cases in
-`test/host/plugin.test.ts` through the built entry whose bytes are checked against a fresh local pack. These tests are
-direct fixture-backed host proofs, not a claim that the generic CLI conformance worker ran. Two shared-host capabilities
-remain required before generic conformance can prove paid reads for this plugin: the fixture host has no credential hook
-for the custom `specter-team` key integration, and it passes the trusted host registration callback so the plugin's
-hosted spend-proof rule refuses paid reads with `BUDGET_EXCEEDED` without a host USD bound. Both limitations stay visible
-until the framework supplies those controls.
+The factory tests load two disposable copies of the exact distribution without changing production exports, dependencies
+or trust: a clean copy gives the public factory and verifier for a separate trust identity, and a separately instrumented
+copy appends only a test-only export of that copy's own `serializeSyntheticFixture`. That observer exposes the actual
+retained adapters and MCP tool declarations behind the returned fixture's WeakMap. The tests compare the pre-factory
+reference with the returned public data, observed serialized data and adapter identity, exercise the retained `fetch`
+callback's success and refusal paths, and verify that the combined process fails if callbacks, missing callbacks, tools,
+uncertainty, ownership or the trusted identity are substituted while the original spec stays intact. Public `createFixture`
+validation owns the exact frozen public descriptor/data checks; the caller's matching public verifier owns trust identity;
+the instrumented graph observer owns hidden adapter and tool declaration checks. The host tests add `fixture-backed
+host:` cases in `test/host/plugin.test.ts` through the built entry whose bytes are checked against a fresh local pack.
+These tests are direct fixture-backed host proofs, not a claim that the generic CLI conformance worker ran. Two
+shared-host capabilities remain required before generic conformance can prove paid reads for this plugin: the fixture
+host has no credential hook for the custom `specter-team` key integration, and it passes the trusted host registration
+callback so the plugin's hosted spend-proof rule refuses paid reads with `BUDGET_EXCEEDED` without a host USD bound. Both
+limitations stay visible until the framework supplies those controls.
 
 ## The contract pin
 

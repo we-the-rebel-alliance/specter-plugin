@@ -2,6 +2,7 @@
 // fails the test if the host tried.
 import { afterAll, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
+import { createHash } from "node:crypto"
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { request as httpRequest } from "node:http"
 import { tmpdir } from "node:os"
@@ -46,6 +47,19 @@ const ROUTES = JSON.parse(readFileSync(join(REPO, "fixtures", "routes.json"), "u
 
 let calls = 0
 
+/** Waits briefly for a result while clearing the delay timer deterministically on either outcome. */
+async function waitBriefly<T>(result: Promise<T>, milliseconds: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const delay = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, milliseconds)
+  })
+  try {
+    await Promise.race([result.then(() => undefined, () => undefined), delay])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 /**
  * Runs one of the plugin's tools through the host's own executor, as the agent's session: any permission prompt is
  * answered `decision`, and the call's output or error is returned.
@@ -81,7 +95,7 @@ async function toolRunById(
       await host.client.permission.reply({ sessionID, requestID: request.id, decision })
       break
     }
-    await Promise.race([result, Bun.sleep(25)])
+    await waitBriefly(result, 25)
   }
   return { asked, askedRequest, ...(await result) }
 }
@@ -103,20 +117,63 @@ async function connectFixtureKey(host: FixtureHost, key = SPECTER_TEAM_KEY) {
   await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key, label: "team", location: host.location } as never)
 }
 
+const DYNAMIC_ACCOUNTS_STORAGE_KEY = `plugin:${[..."specter"].map((value) => value.charCodeAt(0).toString(16).padStart(4, "0")).join("")}:accounts.dynamic.v1`
+const EXPECTED_MCP_URL = "https://mcp.tryspecter.com/mcp"
+
+/** OpenCode 2.6.7 derives an MCP server's integration id from its name and URL. */
+function expectedMcpIntegrationID(serverName: string): string {
+  return `mcp_${createHash("sha1").update(serverName + "\0" + EXPECTED_MCP_URL).digest("hex").slice(0, 16)}`
+}
+
+function expectedServerIdentity(name: string): { readonly name: string; readonly integrationID: string } {
+  return { name, integrationID: expectedMcpIntegrationID(name) }
+}
+
+function expectedAccountListing(alias: string): Record<string, unknown> {
+  const server = `specter-${alias}`
+  return { account: alias, server, integrationID: expectedMcpIntegrationID(server), active: false }
+}
+
+function expectedMcpSetupAttempt() {
+  return {
+    method: "POST",
+    url: "https://mcp.tryspecter.com/mcp?codemode=false",
+    path: "/mcp",
+    query: { codemode: "false" },
+    apiKey: false,
+    status: 401,
+    stateUnchanged: true,
+    effectCount: 0,
+  }
+}
+
+function expectMcpSetupAttempt(attempt: { readonly body?: string } | undefined): void {
+  expect(attempt).toMatchObject(expectedMcpSetupAttempt())
+  expect(typeof attempt?.body).toBe("string")
+}
+
+function expectOnlyMcpSetupAttempt(requests: readonly { readonly body: string }[]): void {
+  expect(requests).toHaveLength(1)
+  expectMcpSetupAttempt(requests[0])
+}
+
+function expectMcpSetupAppended(requests: readonly { readonly body: string }[], previousLength: number): void {
+  expect(requests).toHaveLength(previousLength + 1)
+  expectMcpSetupAttempt(requests[previousLength])
+}
+
 /** Reads the durable dynamic-account record from the host's SQLite plugin storage. */
 function storedDynamicRecords(host: FixtureHost): Record<string, unknown>[] | undefined {
   const database = new Database(join(host.root, "opencode.db"), { readonly: true })
   try {
-    const row = database.query("SELECT value FROM kv WHERE key LIKE ?").get("%:accounts.dynamic.v1") as { value: string } | null
-    return row === null ? undefined : (JSON.parse(row.value) as Record<string, unknown>[])
+    const rows = database.query("SELECT key, value FROM kv WHERE key LIKE ?").all("%accounts.dynamic.v1") as { key: string; value: string }[]
+    if (rows.length === 0) return undefined
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.key).toBe(DYNAMIC_ACCOUNTS_STORAGE_KEY)
+    return JSON.parse(rows[0]!.value) as Record<string, unknown>[]
   } finally {
     database.close()
   }
-}
-
-/** Clears attempts made while the host registered its own MCP metadata before a fixture call sequence. */
-function clearFixtureAttempts(host: FixtureHost) {
-  host.provider.requests.splice(0)
 }
 
 function restFixtureUrl(path: string, params: readonly (readonly [string, string])[] = []): string {
@@ -227,11 +284,23 @@ function checkPackedEntryMatchesDist(): Promise<void> {
   packedEntryCheck ??= (async () => {
     const scratch = mkdtempSync(join(tmpdir(), "specter-fixture-pack-"))
     try {
-      const packed = Bun.spawnSync(["npm", "pack", "--ignore-scripts", "--pack-destination", scratch], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+      const packed = Bun.spawnSync(["npm", "pack", "--ignore-scripts", "--pack-destination", scratch], {
+        cwd: REPO,
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 60_000,
+        killSignal: "SIGKILL",
+      })
       if (packed.exitCode !== 0) throw new Error(`npm pack failed: ${packed.stderr.toString()}`)
       const tarballs = readdirSync(scratch).filter((name) => name.endsWith(".tgz"))
       expect(tarballs).toHaveLength(1)
-      const extracted = Bun.spawnSync(["tar", "-xOf", join(scratch, tarballs[0]!), "package/dist/index.js"], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+      const extracted = Bun.spawnSync(["tar", "-xOf", join(scratch, tarballs[0]!), "package/dist/index.js"], {
+        cwd: REPO,
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 60_000,
+        killSignal: "SIGKILL",
+      })
       if (extracted.exitCode !== 0) throw new Error(`tar extract failed: ${extracted.stderr.toString()}`)
       expect(Buffer.compare(Buffer.from(extracted.stdout), readFileSync(join(REPO, "dist", "index.js")))).toBe(0)
     } finally {
@@ -940,10 +1009,11 @@ describe("the plugin in a host", () => {
     const host = await startFixtureHost({ options: { access: "all", accounts: { work: {}, personal: {} } }, fixture })
     try {
       await connectFixtureKey(host)
-      clearFixtureAttempts(host)
       const provider = host.provider
       const state = createSpecterFixtureState()
-      const initialState = JSON.stringify(provider.state)
+      expectOnlyMcpSetupAttempt(provider.requests)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
       const observedAt = new Date(SPECTER_SERVER_DATE).toISOString()
       const owner = { id: "unverified:specter-team-key", label: "Specter team API key", verified: false }
       expect(provider.effects).toEqual([])
@@ -1111,7 +1181,7 @@ describe("the plugin in a host", () => {
         expect(seen.info.settled, `${item.method} not settled before reply`).toBe(false)
         expect(seen.providerCount, `${item.method} no dispatch before reply`).toBe(before)
         expect(seen.effects, `${item.method} ask effects`).toEqual([])
-        expect(seen.state, `${item.method} ask state`).toBe(initialState)
+        expect(seen.state, `${item.method} ask state`).toBe(JSON.stringify(initialState))
         const request = seen.request
         expect(request["action"], `${item.method} action`).toBe(`specter.${item.method}`)
         expect(request["resources"], `${item.method} resources`).toEqual(item.resources)
@@ -1165,7 +1235,7 @@ describe("the plugin in a host", () => {
         if (!rpcRefused.ok) expect(rpcRefused.code, `${item.method} rpc refused code`).toBe("PERMISSION_DENIED")
         expect(provider.requests.length, `${item.method} rpc refusal attempts`).toBe(before)
         expect(provider.effects, `${item.method} rpc refusal effects`).toEqual([])
-        expect(JSON.stringify(provider.state), `${item.method} rpc refusal state`).toBe(initialState)
+        expect(provider.state, `${item.method} rpc refusal state`).toEqual(initialState)
         await expectEmptyPendingAsks(host, askSession)
 
         before = provider.requests.length
@@ -1191,7 +1261,7 @@ describe("the plugin in a host", () => {
         if (!toolRefused.ok) expect(toolRefused.error, `${item.method} tool refused`).toMatch(/PERMISSION_DENIED|rejected/i)
         expect(provider.requests.length, `${item.method} tool refusal attempts`).toBe(before)
         expect(provider.effects, `${item.method} tool refusal effects`).toEqual([])
-        expect(JSON.stringify(provider.state), `${item.method} tool refusal state`).toBe(initialState)
+        expect(provider.state, `${item.method} tool refusal state`).toEqual(initialState)
         await expectEmptyPendingAsks(host, askSession)
       }
 
@@ -1272,8 +1342,9 @@ describe("the plugin in a host", () => {
         }
       }
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
-      expect(provider.requests.every((attempt) => attempt.status === 200 && attempt.stateUnchanged === true && attempt.effectCount === 0)).toBe(true)
+      expect(provider.state).toEqual(initialState)
+      expect(provider.requests.slice(1).every((attempt) => attempt.status === 200 && attempt.stateUnchanged === true && attempt.effectCount === 0)).toBe(true)
+      expect(provider.requests).toHaveLength(29)
     } finally {
       await host.close()
     }
@@ -1286,8 +1357,9 @@ describe("the plugin in a host", () => {
     const provider = current.provider
     try {
       await connectFixtureKey(current)
-      clearFixtureAttempts(current)
-      const initialState = JSON.stringify(provider.state)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
+      expectOnlyMcpSetupAttempt(provider.requests)
       const observedAt = new Date(SPECTER_SERVER_DATE).toISOString()
       const owner = { id: "unverified:specter-team-key", label: "Specter team API key", verified: false }
       const transitionWatermark = new Date(Date.parse(SPECTER_SERVER_DATE) - 120_000).toISOString()
@@ -1313,7 +1385,7 @@ describe("the plugin in a host", () => {
         more: true,
         cost: { units: [{ per: "company", count: 2 }] },
       })
-      expectSingleApprovedAttempt(current, 0, {
+      expectSingleApprovedAttempt(current, 1, {
         method: "GET",
         url: restFixtureUrl("/api/v1/searches/companies/5432/results", [
           ["new_results_after", SPECTER_FIXTURE_SINCE],
@@ -1321,11 +1393,14 @@ describe("the plugin in a host", () => {
           ["limit", "2"],
         ]),
       })
+      expect(provider.requests).toHaveLength(2)
 
+      const beforeContinuation = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root: current.root, provider } })
       const restartedSession = await session(current)
-      const beforeContinuation = provider.requests.length
+      expectMcpSetupAppended(provider.requests, beforeContinuation)
+      const beforeContinuationAction = provider.requests.length
       const second = await toolRun(current, restartedSession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor: firstPage.cursor, limit: 2 }, "once")
       expect(second.asked).toBeUndefined()
       expect(second.ok).toBe(true)
@@ -1338,7 +1413,7 @@ describe("the plugin in a host", () => {
         more: false,
         cost: { units: [{ per: "company", count: 3 }] },
       })
-      const continuationAttempts = provider.requests.slice(beforeContinuation)
+      const continuationAttempts = provider.requests.slice(beforeContinuationAction)
       expect(continuationAttempts).toHaveLength(2)
       expect(continuationAttempts.map((attempt) => ({ method: attempt.method, url: attempt.url, status: attempt.status, body: attempt.body, errorCode: attempt.errorCode }))).toEqual([
         {
@@ -1364,6 +1439,7 @@ describe("the plugin in a host", () => {
           errorCode: undefined,
         },
       ])
+      expect(provider.requests).toHaveLength(beforeContinuationAction + 2)
       const delivered = [
         ...(firstPage.events as { external_id: string }[]).map((event) => event.external_id),
         ...(secondPage.events as { external_id: string }[]).map((event) => event.external_id),
@@ -1372,11 +1448,13 @@ describe("the plugin in a host", () => {
       expect(new Set(delivered).size).toBe(3)
 
       // Restart again and resume the final cursor with no new provider result: exact empty continuation.
+      const beforeEmptyRestart = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root: current.root, provider } })
+      expectMcpSetupAppended(provider.requests, beforeEmptyRestart)
+      const beforeEmpty = provider.requests.length
       const emptyHost = current
       const emptySession = await session(emptyHost)
-      const beforeEmpty = provider.requests.length
       const empty = await toolRun(emptyHost, emptySession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor: secondPage.cursor, limit: 2 }, "once")
       expect(empty.asked).toBeUndefined()
       expect(empty.ok).toBe(true)
@@ -1397,10 +1475,12 @@ describe("the plugin in a host", () => {
           ["limit", "2"],
         ]),
       })
+      expect(provider.requests).toHaveLength(beforeEmpty + 1)
 
       // Wrong alias, wrong search scope and wrong team-key owner are refused for the terminal cursors after restart,
       // then for the first-page cursor, before any provider fetch and with unchanged state.
-      const terminalState = JSON.stringify(provider.state)
+      const terminalState = createSpecterFixtureState()
+      expect(provider.state).toEqual(terminalState)
       const terminalEffects = provider.effects.length
       const beforeTerminal = provider.requests.length
       for (const [name, terminalCursor] of [
@@ -1414,7 +1494,7 @@ describe("the plugin in a host", () => {
         expect(terminalScope.ok, `${name} wrong scope`).toBe(false)
         expect(!terminalScope.ok && terminalScope.error, `${name} wrong scope`).toMatch(/CURSOR_INVALID/)
         expect(provider.requests.length, `${name} alias or scope fetched nothing`).toBe(beforeTerminal)
-        expect(JSON.stringify(provider.state), `${name} alias or scope state`).toBe(terminalState)
+        expect(provider.state, `${name} alias or scope state`).toEqual(terminalState)
         expect(provider.effects.length, `${name} alias or scope effects`).toBe(terminalEffects)
       }
       const beforeTerminalOwner = provider.requests.length
@@ -1427,7 +1507,7 @@ describe("the plugin in a host", () => {
         expect(terminalOwner.ok, `${name} wrong owner`).toBe(false)
         expect(!terminalOwner.ok && terminalOwner.error, `${name} wrong owner`).toMatch(/CURSOR_INVALID/)
         expect(provider.requests.length, `${name} wrong owner fetched nothing`).toBe(beforeTerminalOwner)
-        expect(JSON.stringify(provider.state), `${name} wrong owner state`).toBe(terminalState)
+        expect(provider.state, `${name} wrong owner state`).toEqual(terminalState)
         expect(provider.effects.length, `${name} wrong owner effects`).toBe(terminalEffects)
       }
       await connectFixtureKey(emptyHost, SPECTER_TEAM_KEY)
@@ -1441,7 +1521,7 @@ describe("the plugin in a host", () => {
       expect(wrongScope.ok).toBe(false)
       expect(!wrongScope.ok && wrongScope.error).toMatch(/CURSOR_INVALID/)
       expect(provider.requests.length, "wrong scope fetched nothing").toBe(beforeCross)
-      expect(JSON.stringify(provider.state), "wrong alias or scope state").toBe(terminalState)
+      expect(provider.state, "wrong alias or scope state").toEqual(terminalState)
       const beforePersonal = provider.requests.length
       const personalPage = await toolRun(emptyHost, emptySession, "events_list", { account: "personal", source: "saved", scope: { search: "7788" }, since: SPECTER_FIXTURE_SINCE, limit: 25 }, "once")
       expect(personalPage.ok).toBe(true)
@@ -1462,6 +1542,7 @@ describe("the plugin in a host", () => {
           ["limit", "25"],
         ]),
       })
+      expect(provider.requests).toHaveLength(beforePersonal + 1)
 
       const beforeOwner = provider.requests.length
       await connectFixtureKey(emptyHost, "synthetic-other-team-value")
@@ -1469,12 +1550,12 @@ describe("the plugin in a host", () => {
       expect(wrongOwner.ok).toBe(false)
       expect(!wrongOwner.ok && wrongOwner.error).toMatch(/CURSOR_INVALID/)
       expect(provider.requests.length, "wrong owner fetched nothing").toBe(beforeOwner)
-      expect(JSON.stringify(provider.state), "wrong owner state").toBe(terminalState)
+      expect(provider.state, "wrong owner state").toEqual(terminalState)
       await connectFixtureKey(emptyHost, SPECTER_TEAM_KEY)
 
       // Add a new provider result after the window line, update search totals, restart, and resume the final cursor
       // for the exact new event.
-      provider.state.companies["newco-co"] = {
+      const newCompanyRecord = {
         id: "newco-co",
         organization_name: "Newcomer Co",
         hq: { city: "Paris", country: "FR" },
@@ -1483,6 +1564,7 @@ describe("the plugin in a host", () => {
         industry: ["Software"],
         last_updated: "2027-01-01",
       }
+      provider.state.companies["newco-co"] = structuredClone(newCompanyRecord)
       provider.state.savedResults["5432"]!.push({ company_id: "newco-co", added_at: "2027-01-01T09:00:00.000Z" })
       const search5432 = provider.state.searches.find((search) => search["id"] === 5432)
       expect(search5432).toBeDefined()
@@ -1490,16 +1572,27 @@ describe("the plugin in a host", () => {
         search5432["new_count"] = 4
         search5432["full_count"] = 4
       }
+      const expectedStateAfterNew = createSpecterFixtureState()
+      expectedStateAfterNew.companies["newco-co"] = structuredClone(newCompanyRecord)
+      expectedStateAfterNew.savedResults["5432"]!.push({ company_id: "newco-co", added_at: "2027-01-01T09:00:00.000Z" })
+      const expectedSearch5432 = expectedStateAfterNew.searches.find((search) => search["id"] === 5432)
+      expect(expectedSearch5432).toBeDefined()
+      if (expectedSearch5432 !== undefined) {
+        expectedSearch5432["new_count"] = 4
+        expectedSearch5432["full_count"] = 4
+      }
+      expect(provider.state).toEqual(expectedStateAfterNew)
+      const beforeNewRestart = provider.requests.length
       await emptyHost.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root: emptyHost.root, provider } })
+      expectMcpSetupAppended(provider.requests, beforeNewRestart)
+      const beforeNew = provider.requests.length
       const newHost = current
       const newSession = await session(newHost)
-      const beforeNew = provider.requests.length
       const fresh = await toolRun(newHost, newSession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor: emptyPage.cursor, limit: 2 }, "once")
       expect(fresh.asked).toBeUndefined()
       expect(fresh.ok).toBe(true)
       if (!fresh.ok) return
-      const newCompany = provider.state.companies["newco-co"]!
       const newEvent = makeEvent({
         source: "saved",
         account: "work",
@@ -1508,7 +1601,7 @@ describe("the plugin in a host", () => {
         occurred_at: observedAt,
         thread: null,
         actors: [],
-        title: String(newCompany["organization_name"]),
+        title: newCompanyRecord.organization_name,
         text: "",
         url: null,
         labels: [],
@@ -1528,9 +1621,11 @@ describe("the plugin in a host", () => {
           ["limit", "2"],
         ]),
       })
+      expect(provider.requests).toHaveLength(beforeNew + 1)
       expect(provider.effects).toEqual([])
       expect(provider.requests.every((attempt) => attempt.stateUnchanged === true && attempt.effectCount === 0)).toBe(true)
-      expect(JSON.stringify(provider.state)).not.toBe(initialState)
+      expect(provider.state).toEqual(expectedStateAfterNew)
+      expect(provider.state).not.toEqual(initialState)
     } finally {
       if (current !== undefined) await current.close()
       else await provider.close()
@@ -1544,11 +1639,18 @@ describe("the plugin in a host", () => {
     const provider = current.provider
     try {
       await connectFixtureKey(current)
-      clearFixtureAttempts(current)
-      const initialState = JSON.stringify(provider.state)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
+      expectOnlyMcpSetupAttempt(provider.requests)
+      const beforeDynamicAdd = provider.requests.length
+      const expectedStaticAccounts = [expectedAccountListing("work"), expectedAccountListing("personal")]
+      const expectedDynamicAccounts = [...expectedStaticAccounts, expectedAccountListing("a0123456789ab")]
+      const expectedStaticServers = [expectedServerIdentity("specter-personal"), expectedServerIdentity("specter-work")]
+      const expectedDynamicServers = [expectedServerIdentity("specter-a0123456789ab"), ...expectedStaticServers]
       const aliases = async (host: FixtureHost) => {
         const answer = await rpc(host, "accounts_list", {})
         expect(answer.ok).toBe(true)
+        if (answer.ok) expect((answer.output as { trust?: unknown }).trust).toBe("untrusted")
         return answer.ok ? (answer.output as { accounts: Record<string, unknown>[] }).accounts : []
       }
       const dynamicRecords = async (host: FixtureHost) => storedDynamicRecords(host)
@@ -1556,14 +1658,10 @@ describe("the plugin in a host", () => {
         (await host.client.mcp.list({ location: host.location })).data
           .filter((server) => server.name === "specter" || server.name.startsWith("specter-"))
           .sort((left, right) => left.name.localeCompare(right.name))
-          .map((server) => ({ name: server.name, integrationID: server.integrationID, status: server.status }))
-      const servers = async (host: FixtureHost) => (await serverRecords(host)).map((server) => server.name)
-      const initialAccounts = await aliases(current)
-      expect(initialAccounts.map((entry) => entry.account)).toEqual(["work", "personal"])
-      const siblings = initialAccounts.slice(0, 2)
-      expect(await dynamicRecords(current) ?? []).toEqual([])
-      const initialServers = await serverRecords(current)
-      expect(await servers(current)).toEqual(["specter-personal", "specter-work"])
+          .map((server) => ({ name: server.name, integrationID: server.integrationID }))
+      expect(await aliases(current)).toEqual(expectedStaticAccounts)
+      expect(await dynamicRecords(current)).toBeUndefined()
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
       const firstSession = await session(current)
       const added = await toolRun(current, firstSession, "accounts_add", { alias: "a0123456789ab", profile: {}, label: "synthetic extra", ownerId: "synthetic-owner" }, "once")
       expect(added.asked).toBeUndefined()
@@ -1585,34 +1683,37 @@ describe("the plugin in a host", () => {
       }
       expect(addedAt).toBeDefined()
       const accountsAfterAdd = await aliases(current)
-      expect(accountsAfterAdd.map((entry) => entry.account)).toEqual(["work", "personal", "a0123456789ab"])
-      expect(accountsAfterAdd.slice(0, 2)).toEqual(siblings)
+      expect(accountsAfterAdd).toEqual(expectedDynamicAccounts)
       const dynamicAfterAdd = await dynamicRecords(current)
       expect(dynamicAfterAdd).toEqual([{ alias: "a0123456789ab", profile: {}, label: "synthetic extra", ownerId: "synthetic-owner", addedAt }])
-      const serversAfterAdd = await serverRecords(current)
-      expect(serversAfterAdd.map((server) => server.name)).toEqual(["specter-a0123456789ab", "specter-personal", "specter-work"])
+      expect(await serverRecords(current)).toEqual(expectedDynamicServers)
+      expectMcpSetupAppended(provider.requests, beforeDynamicAdd)
+      const afterDynamicAddAttempts = provider.requests.length
       const duplicate = await toolRun(current, firstSession, "accounts_add", { alias: "a0123456789ab" }, "once")
       expect(duplicate.ok).toBe(false)
       if (!duplicate.ok) expect(duplicate.error).toMatch(/INPUT_INVALID|already/i)
-      expect(await aliases(current)).toEqual(accountsAfterAdd)
+      expect(await aliases(current)).toEqual(expectedDynamicAccounts)
       expect(await dynamicRecords(current)).toEqual(dynamicAfterAdd)
-      expect(await serverRecords(current)).toEqual(serversAfterAdd)
-      expect(provider.requests.length, "dynamic account edits made no provider fetch").toBe(0)
+      expect(await serverRecords(current)).toEqual(expectedDynamicServers)
+      expect(provider.requests.length, "duplicate dynamic add added no attempt").toBe(afterDynamicAddAttempts)
 
       // Restart: the full added record, its registration identity and every sibling persist in durable host state.
       const root = current.root
+      const beforeDynamicRestart = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root, provider } })
-      const durableAccounts = await aliases(current)
-      expect(durableAccounts).toEqual(accountsAfterAdd)
+      expectMcpSetupAppended(provider.requests, beforeDynamicRestart)
+      const afterDynamicRestart = provider.requests.length
+      expect(await aliases(current)).toEqual(expectedDynamicAccounts)
       expect(await dynamicRecords(current)).toEqual(dynamicAfterAdd)
-      expect(await serverRecords(current)).toEqual(serversAfterAdd)
+      expect(await serverRecords(current)).toEqual(expectedDynamicServers)
       const durableDuplicate = await toolRun(current, await session(current), "accounts_add", { alias: "a0123456789ab" }, "once")
       expect(durableDuplicate.ok).toBe(false)
       if (!durableDuplicate.ok) expect(durableDuplicate.error).toMatch(/INPUT_INVALID|already/i)
-      expect(await aliases(current)).toEqual(accountsAfterAdd)
+      expect(await aliases(current)).toEqual(expectedDynamicAccounts)
       expect(await dynamicRecords(current)).toEqual(dynamicAfterAdd)
-      expect(await serverRecords(current)).toEqual(serversAfterAdd)
+      expect(await serverRecords(current)).toEqual(expectedDynamicServers)
+      expect(provider.requests.length, "durable duplicate dynamic add added no attempt").toBe(afterDynamicRestart)
 
       const removed = await toolRun(current, await session(current), "accounts_remove", { alias: "a0123456789ab" }, "once")
       expect(removed.ok).toBe(true)
@@ -1621,37 +1722,36 @@ describe("the plugin in a host", () => {
         expect(Object.keys(output).sort()).toEqual(["alias", "name", "problems", "removed"])
         expect(output).toEqual({ alias: "a0123456789ab", name: "specter-a0123456789ab", removed: true, problems: [] })
       }
-      const afterRemove = await aliases(current)
-      expect(afterRemove).toEqual(siblings)
+      expect(await aliases(current)).toEqual(expectedStaticAccounts)
       expect(await dynamicRecords(current)).toEqual([])
-      expect(await servers(current)).toEqual(["specter-personal", "specter-work"])
-      expect(await serverRecords(current)).toEqual(initialServers)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(provider.requests.length, "dynamic removal added no attempt").toBe(afterDynamicRestart)
       const repeatedRemove = await toolRun(current, await session(current), "accounts_remove", { alias: "a0123456789ab" }, "once")
       expect(repeatedRemove.ok).toBe(false)
       if (!repeatedRemove.ok) expect(repeatedRemove.error).toMatch(/ACCOUNT_UNKNOWN/)
-      expect(await aliases(current)).toEqual(siblings)
+      expect(await aliases(current)).toEqual(expectedStaticAccounts)
       expect(await dynamicRecords(current)).toEqual([])
-      expect(await servers(current)).toEqual(["specter-personal", "specter-work"])
-      expect(await serverRecords(current)).toEqual(initialServers)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(provider.requests.length, "repeated dynamic removal added no attempt").toBe(afterDynamicRestart)
 
       // Restart again: the removed alias stays absent and bare and sibling registrations remain intact.
+      const beforeFinalDynamicRestart = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root, provider } })
-      const finalAccounts = await aliases(current)
-      expect(finalAccounts).toEqual(siblings)
+      expectMcpSetupAppended(provider.requests, beforeFinalDynamicRestart)
+      const afterFinalDynamicRestart = provider.requests.length
+      expect(await aliases(current)).toEqual(expectedStaticAccounts)
       expect(await dynamicRecords(current)).toEqual([])
-      expect(await servers(current)).toEqual(["specter-personal", "specter-work"])
-      expect(await serverRecords(current)).toEqual(initialServers)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
       const finalRemove = await toolRun(current, await session(current), "accounts_remove", { alias: "a0123456789ab" }, "once")
       expect(finalRemove.ok).toBe(false)
       if (!finalRemove.ok) expect(finalRemove.error).toMatch(/ACCOUNT_UNKNOWN/)
-      expect(await aliases(current)).toEqual(siblings)
+      expect(await aliases(current)).toEqual(expectedStaticAccounts)
       expect(await dynamicRecords(current)).toEqual([])
-      expect(await servers(current)).toEqual(["specter-personal", "specter-work"])
-      expect(await serverRecords(current)).toEqual(initialServers)
-      expect(provider.requests.length, "dynamic account edits made no provider fetch").toBe(0)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(provider.requests.length, "final dynamic removal added no attempt").toBe(afterFinalDynamicRestart)
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.state).toEqual(initialState)
     } finally {
       if (current !== undefined) await current.close()
       else await provider.close()
@@ -1663,9 +1763,10 @@ describe("the plugin in a host", () => {
     const host = await startFixtureHost({ options: { access: "all", accounts: { work: {} } }, fixture })
     try {
       await connectFixtureKey(host)
-      clearFixtureAttempts(host)
       const provider = host.provider
-      const initialState = JSON.stringify(provider.state)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
+      expectOnlyMcpSetupAttempt(provider.requests)
       const apiHeaders = { [["x", "api", "key"].join("-")]: SPECTER_TEAM_KEY }
       const discovery = await fetch("https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp")
       expect(discovery.status).toBe(200)
@@ -1673,7 +1774,11 @@ describe("the plugin in a host", () => {
       const challenge = await fetch("https://mcp.tryspecter.com/mcp", { method: "POST", body: "{}" })
       expect(challenge.status).toBe(401)
       expect(challenge.headers.get("www-authenticate")).toContain("Bearer")
-      expect(provider.requests, "credential-free exact-origin MCP setup is not a fixture attempt").toHaveLength(0)
+      expect(provider.requests.map((attempt) => ({ method: attempt.method, url: attempt.url, status: attempt.status }))).toEqual([
+        { method: "POST", url: "https://mcp.tryspecter.com/mcp?codemode=false", status: 401 },
+        { method: "GET", url: "https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp", status: 200 },
+        { method: "POST", url: "https://mcp.tryspecter.com/mcp", status: 401 },
+      ])
       const wrongOriginSetup = await fetch("https://mcp.tryspecter.com:444/.well-known/oauth-protected-resource/mcp")
       expect(wrongOriginSetup.status).toBe(404)
       expect((await wrongOriginSetup.json()) as { errorCode?: string }).toMatchObject({ errorCode: "NOT_FOUND" })
@@ -1708,6 +1813,9 @@ describe("the plugin in a host", () => {
           errorCode: attempt.errorCode,
         })),
       ).toEqual([
+        { method: "POST", url: "https://mcp.tryspecter.com/mcp?codemode=false", path: "/mcp", query: { codemode: "false" }, status: 401, errorCode: undefined },
+        { method: "GET", url: "https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp", path: "/.well-known/oauth-protected-resource/mcp", query: {}, status: 200, errorCode: undefined },
+        { method: "POST", url: "https://mcp.tryspecter.com/mcp", path: "/mcp", query: {}, status: 401, errorCode: undefined },
         { method: "GET", url: "https://mcp.tryspecter.com:444/.well-known/oauth-protected-resource/mcp", path: "/.well-known/oauth-protected-resource/mcp", query: {}, status: 404, errorCode: "NOT_FOUND" },
         { method: "GET", url: "https://mcp.tryspecter.com/.well-known/oauth-protected-resource/mcp", path: "/.well-known/oauth-protected-resource/mcp", query: {}, status: 404, errorCode: "NOT_FOUND" },
         { method: "GET", url: "https://app.tryspecter.com/unknown", path: "/unknown", query: {}, status: 404, errorCode: "NOT_FOUND" },
@@ -1720,9 +1828,9 @@ describe("the plugin in a host", () => {
         { method: "GET", url: "https://app.tryspecter.com/api/v1/searches", path: "/api/v1/searches", query: {}, status: 200, errorCode: undefined },
       ])
       expect(provider.requests.every((attempt) => attempt.stateUnchanged === true && attempt.effectCount === 0)).toBe(true)
-      expect(provider.requests).toHaveLength(10)
+      expect(provider.requests).toHaveLength(13)
 
-      clearFixtureAttempts(host)
+      const beforePluginFailures = provider.requests.length
       const sessionID = await session(host)
       await connectFixtureKey(host, "synthetic-other-team-value")
       const wrong = await toolRun(host, sessionID, "probe", { account: "work" }, "once")
@@ -1735,14 +1843,15 @@ describe("the plugin in a host", () => {
       expect(missing.ok).toBe(false)
       const good = await toolRun(host, sessionID, "get_company", { id: "hedgehog-co" }, "once")
       expect(good.ok).toBe(true)
-      expect(provider.requests.map((attempt) => ({ method: attempt.method, url: attempt.url, status: attempt.status, errorCode: attempt.errorCode, stateUnchanged: attempt.stateUnchanged, effectCount: attempt.effectCount }))).toEqual([
+      expect(provider.requests.slice(beforePluginFailures).map((attempt) => ({ method: attempt.method, url: attempt.url, status: attempt.status, errorCode: attempt.errorCode, stateUnchanged: attempt.stateUnchanged, effectCount: attempt.effectCount }))).toEqual([
         { method: "GET", url: restFixtureUrl("/api/v1/organization/credits"), status: 401, errorCode: "API_KEY_NOT_VALID", stateUnchanged: true, effectCount: 0 },
         { method: "GET", url: restFixtureUrl("/api/v1/organization/credits"), status: 401, errorCode: "API_KEY_NOT_VALID", stateUnchanged: true, effectCount: 0 },
         { method: "GET", url: restFixtureUrl("/api/v1/companies/missing-co"), status: 404, errorCode: "NOT_FOUND", stateUnchanged: true, effectCount: 0 },
         { method: "GET", url: restFixtureUrl("/api/v1/companies/hedgehog-co"), status: 200, errorCode: undefined, stateUnchanged: true, effectCount: 0 },
       ])
+      expect(provider.requests).toHaveLength(beforePluginFailures + 4)
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.state).toEqual(initialState)
     } finally {
       await host.close()
     }
@@ -1756,16 +1865,24 @@ describe("the plugin in a host", () => {
     const provider = current.provider
     try {
       await connectFixtureKey(current)
-      clearFixtureAttempts(current)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
+      expectOnlyMcpSetupAttempt(provider.requests)
+      const beforeSeedAttempts = provider.requests.length
+      const expectedStaticAccounts = [expectedAccountListing("work"), expectedAccountListing("personal")]
+      const expectedSeededAccounts = [...expectedStaticAccounts, expectedAccountListing("a0123456789ab")]
+      const expectedStaticServers = [expectedServerIdentity("specter-personal"), expectedServerIdentity("specter-work")]
+      const expectedSeededServers = [expectedServerIdentity("specter-a0123456789ab"), ...expectedStaticServers]
       const dynamicRecords = async (host: FixtureHost) => storedDynamicRecords(host)
       const serverRecords = async (host: FixtureHost) =>
         (await host.client.mcp.list({ location: host.location })).data
           .filter((server) => server.name === "specter" || server.name.startsWith("specter-"))
           .sort((left, right) => left.name.localeCompare(right.name))
-          .map((server) => ({ name: server.name, integrationID: server.integrationID, status: server.status }))
+          .map((server) => ({ name: server.name, integrationID: server.integrationID }))
       const accountsOf = async (host: FixtureHost) => {
         const answer = await rpc(host, "accounts_list", {})
         expect(answer.ok).toBe(true)
+        if (answer.ok) expect((answer.output as { trust?: unknown }).trust).toBe("untrusted")
         return answer.ok ? (answer.output as { accounts: Record<string, unknown>[] }).accounts : []
       }
       const root = current.root
@@ -1789,24 +1906,24 @@ describe("the plugin in a host", () => {
       }
       const seededRecord = { alias: "a0123456789ab", label: "existing alias", ownerId: "synthetic-owner", addedAt: seededAt }
       expect(await dynamicRecords(current)).toEqual([seededRecord])
-      const accountsSeeded = await accountsOf(current)
-      expect(accountsSeeded.map((entry) => entry.account)).toEqual(["work", "personal", "a0123456789ab"])
-      const serversSeeded = await serverRecords(current)
-      expect(serversSeeded.map((server) => server.name)).toEqual(["specter-a0123456789ab", "specter-personal", "specter-work"])
-      expect(provider.requests, "seeding an alias made no provider fetch").toHaveLength(0)
+      expect(await accountsOf(current)).toEqual(expectedSeededAccounts)
+      expect(await serverRecords(current)).toEqual(expectedSeededServers)
+      expectMcpSetupAppended(provider.requests, beforeSeedAttempts)
+      const afterSeedAttempts = provider.requests.length
 
       // Reopen the durable store under read-only access with the existing dynamic alias present.
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options: readOnlyOptions, fixture, reuse: { root, provider } })
-      clearFixtureAttempts(current)
-      const initialState = JSON.stringify(provider.state)
+      expect(provider.state).toEqual(initialState)
+      expectMcpSetupAppended(provider.requests, afterSeedAttempts)
+      const afterReopenAttempts = provider.requests.length
       const observedAt = new Date(SPECTER_SERVER_DATE).toISOString()
       const owner = { id: "unverified:specter-team-key", label: "Specter team API key", verified: false }
       const sessionID = await session(current)
       const accountsBefore = await accountsOf(current)
-      expect(accountsBefore).toEqual(accountsSeeded)
+      expect(accountsBefore).toEqual(expectedSeededAccounts)
       expect(await dynamicRecords(current)).toEqual([seededRecord])
-      expect(await serverRecords(current)).toEqual(serversSeeded)
+      expect(await serverRecords(current)).toEqual(expectedSeededServers)
 
       const added = await toolRun(current, sessionID, "accounts_add", { alias: "a0123456789ac" }, "once")
       expect(added.asked).toBeUndefined()
@@ -1816,10 +1933,10 @@ describe("the plugin in a host", () => {
       expect(removed.asked).toBeUndefined()
       expect(removed.ok).toBe(false)
       if (!removed.ok) expect(removed.error).toMatch(/PERMISSION_DENIED/)
-      expect(provider.requests, "permission refusals fetched nothing").toHaveLength(0)
-      expect(await accountsOf(current)).toEqual(accountsBefore)
+      expect(provider.requests.length, "permission refusals fetched nothing").toBe(afterReopenAttempts)
+      expect(await accountsOf(current)).toEqual(expectedSeededAccounts)
       expect(await dynamicRecords(current)).toEqual([seededRecord])
-      expect(await serverRecords(current)).toEqual(serversSeeded)
+      expect(await serverRecords(current)).toEqual(expectedSeededServers)
 
       const missing = await rpc(current, "events_list", { source: "saved", scope: { search: "5432" }, since: SPECTER_FIXTURE_SINCE }, sessionID)
       expect(missing.ok).toBe(false)
@@ -1830,18 +1947,20 @@ describe("the plugin in a host", () => {
       const invalid = await rpc(current, "get_company", { id: "bad id" }, sessionID)
       expect(invalid.ok).toBe(false)
       if (!invalid.ok) expect(invalid.code).toMatch(/INPUT_INVALID|rpc\.invalid_input/)
-      expect(provider.requests, "alias and input refusals fetched nothing").toHaveLength(0)
+      expect(provider.requests.length, "alias and input refusals fetched nothing").toBe(afterReopenAttempts)
 
       const probed = await rpc(current, "probe", { account: "work", source: "saved" }, sessionID)
       expect(probed.ok).toBe(true)
       expect(probed.asked).toBeUndefined()
       if (probed.ok) expect(probed.output).toEqual({ source: "saved", account: "work", owner, trust: "untrusted" })
-      expectSingleApprovedAttempt(current, 0, { method: "GET", url: restFixtureUrl("/api/v1/organization/credits") })
+      expectSingleApprovedAttempt(current, afterReopenAttempts, { method: "GET", url: restFixtureUrl("/api/v1/organization/credits") })
+      expect(provider.requests).toHaveLength(afterReopenAttempts + 1)
       const beforeExistingProbe = provider.requests.length
       const existingProbe = await rpc(current, "probe", { account: "a0123456789ab", source: "saved" }, sessionID)
       expect(existingProbe.ok).toBe(true)
       if (existingProbe.ok) expect(existingProbe.output).toEqual({ source: "saved", account: "a0123456789ab", owner, trust: "untrusted" })
       expectSingleApprovedAttempt(current, beforeExistingProbe, { method: "GET", url: restFixtureUrl("/api/v1/organization/credits") })
+      expect(provider.requests).toHaveLength(beforeExistingProbe + 1)
       const beforeEvents = provider.requests.length
       const paid = await toolRun(current, sessionID, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, since: SPECTER_FIXTURE_SINCE, limit: 100 }, "once")
       expect(paid.asked).toBeUndefined()
@@ -1869,19 +1988,22 @@ describe("the plugin in a host", () => {
           ["limit", "25"],
         ]),
       })
+      expect(provider.requests).toHaveLength(beforeEvents + 1)
 
       // Reopen after the refused alias changes: the existing alias, full record, registrations and siblings persist.
+      const beforeFinalReopen = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options: readOnlyOptions, fixture, reuse: { root, provider } })
+      expectMcpSetupAppended(provider.requests, beforeFinalReopen)
       const listedAfter = await rpc(current, "accounts_list", {})
       expect(listedAfter.ok).toBe(true)
-      if (listedAfter.ok) expect(listedAfter.output).toEqual({ accounts: accountsBefore, trust: "untrusted" })
+      if (listedAfter.ok) expect(listedAfter.output).toEqual({ accounts: expectedSeededAccounts, trust: "untrusted" })
       expect(await dynamicRecords(current)).toEqual([seededRecord])
-      expect(await serverRecords(current)).toEqual(serversSeeded)
+      expect(await serverRecords(current)).toEqual(expectedSeededServers)
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.state).toEqual(initialState)
       expect(provider.requests.every((attempt) => attempt.stateUnchanged === true && attempt.effectCount === 0)).toBe(true)
-      expect(provider.requests).toHaveLength(3)
+      expect(provider.requests).toHaveLength(beforeFinalReopen + 1)
     } finally {
       if (current !== undefined) await current.close()
       else await provider.close()
@@ -1895,16 +2017,24 @@ describe("the plugin in a host", () => {
     const provider = current.provider
     try {
       await connectFixtureKey(current)
-      clearFixtureAttempts(current)
-      const initialState = JSON.stringify(provider.state)
+      const initialState = createSpecterFixtureState()
+      expect(provider.state).toEqual(initialState)
+      expectOnlyMcpSetupAttempt(provider.requests)
+      const beforeDeclineAttempts = provider.requests.length
+      const expectedStaticAccounts = [expectedAccountListing("work"), expectedAccountListing("personal")]
+      const expectedStaticServers = [expectedServerIdentity("specter-personal"), expectedServerIdentity("specter-work")]
+      const expectedAccountsAnswer = { accounts: expectedStaticAccounts, trust: "untrusted" }
+      const serverRecords = async (host: FixtureHost) =>
+        (await host.client.mcp.list({ location: host.location })).data
+          .filter((server) => server.name === "specter" || server.name.startsWith("specter-"))
+          .sort((left, right) => left.name.localeCompare(right.name))
+          .map((server) => ({ name: server.name, integrationID: server.integrationID }))
       const sessionID = await session(current)
       const before = await rpc(current, "accounts_list", {})
       expect(before.ok).toBe(true)
-      const accountsBefore = before.ok ? before.output : undefined
-      const serversBefore = (await current.client.mcp.list({ location: current.location })).data
-        .map((server) => server.name)
-        .filter((name) => name === "specter" || name.startsWith("specter-"))
-        .sort()
+      if (before.ok) expect(before.output).toEqual(expectedAccountsAnswer)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(await storedDynamicRecords(current)).toBeUndefined()
       let seen:
         | { request: Record<string, unknown>; info: { settled: boolean; callID?: string }; providerCount: number; effects: unknown[]; state: string }
         | undefined
@@ -1914,9 +2044,9 @@ describe("the plugin in a host", () => {
       expect(seen).toBeDefined()
       if (seen !== undefined) {
         expect(seen.info.settled).toBe(false)
-        expect(seen.providerCount).toBe(0)
+        expect(seen.providerCount).toBe(beforeDeclineAttempts)
         expect(seen.effects).toEqual([])
-        expect(seen.state).toBe(initialState)
+        expect(seen.state).toBe(JSON.stringify(initialState))
         expect(seen.request).toMatchObject({ action: "specter.accounts_add", resources: ["default:*"], sessionID, metadata: { required: true } })
         expect(typeof seen.request["id"]).toBe("string")
         expect((seen.request["id"] as string).length).toBeGreaterThan(0)
@@ -1925,30 +2055,29 @@ describe("the plugin in a host", () => {
       expect(declined.asked).toBe("specter.accounts_add")
       expect(declined.ok).toBe(false)
       if (!declined.ok) expect(declined.error).toMatch(/PERMISSION_DENIED|rejected/i)
-      expect(provider.requests).toHaveLength(0)
+      expect(provider.requests).toHaveLength(beforeDeclineAttempts)
+      expectOnlyMcpSetupAttempt(provider.requests)
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.state).toEqual(initialState)
       const after = await rpc(current, "accounts_list", {})
-      expect(after.ok && after.output).toEqual(accountsBefore)
-      const serversAfter = (await current.client.mcp.list({ location: current.location })).data
-        .map((server) => server.name)
-        .filter((name) => name === "specter" || name.startsWith("specter-"))
-        .sort()
-      expect(serversAfter).toEqual(serversBefore)
+      expect(after.ok).toBe(true)
+      if (after.ok) expect(after.output).toEqual(expectedAccountsAnswer)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(await storedDynamicRecords(current)).toBeUndefined()
 
       const root = current.root
+      const beforeDeclinedRestart = provider.requests.length
       await current.close({ keepProvider: true })
       current = await startFixtureHost({ options, fixture, reuse: { root, provider } })
+      expectMcpSetupAppended(provider.requests, beforeDeclinedRestart)
       const restarted = await rpc(current, "accounts_list", {})
-      expect(restarted.ok && restarted.output).toEqual(accountsBefore)
-      const restartedServers = (await current.client.mcp.list({ location: current.location })).data
-        .map((server) => server.name)
-        .filter((name) => name === "specter" || name.startsWith("specter-"))
-        .sort()
-      expect(restartedServers).toEqual(serversBefore)
-      expect(provider.requests).toHaveLength(0)
+      expect(restarted.ok).toBe(true)
+      if (restarted.ok) expect(restarted.output).toEqual(expectedAccountsAnswer)
+      expect(await serverRecords(current)).toEqual(expectedStaticServers)
+      expect(await storedDynamicRecords(current)).toBeUndefined()
+      expect(provider.requests).toHaveLength(beforeDeclinedRestart + 1)
       expect(provider.effects).toEqual([])
-      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.state).toEqual(initialState)
     } finally {
       if (current !== undefined) await current.close()
       else await provider.close()

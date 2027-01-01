@@ -1,6 +1,6 @@
 // A loopback HTTP face over the programmatic Specter fixture. It counts every attempted fetch, including rejected
 // credential/host/method calls, and invokes the fixture adapter with the mutable independent fixture state.
-import type { SyntheticFetchRequest, SyntheticFetchResponse, SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import type { SyntheticFetchRequest, SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
 import {
   createSpecterFixtureState,
   SPECTER_ACCOUNTS,
@@ -38,10 +38,10 @@ function mcpProtocol(request: Request, url: URL): Response | undefined {
 interface FixtureAttempt {
   readonly method: string
   readonly url: string
-  readonly path: string
-  readonly query: Readonly<Record<string, string>>
+  path: string
+  query: Record<string, string>
   readonly apiKey: boolean
-  readonly body: string
+  body: string
   status?: number
   errorCode?: string
   error?: string
@@ -69,45 +69,61 @@ export function startFixtureProvider(initial: SpecterFixtureState = createSpecte
       const originalHeader = request.headers.get("x-fixture-original-url")
       const loopback = new URL(request.url)
       const original = originalHeader ?? `${SPECTER_REST_ORIGIN}${loopback.pathname}${loopback.search}`
-      let originalUrl = loopback
-      try {
-        originalUrl = new URL(original)
-      } catch {
-        // The malformed original is kept in the attempt and rejected by the fixture adapter.
-      }
-      const headers = Object.fromEntries([...request.headers.entries()].map(([name, value]) => [name.toLowerCase(), value]))
-      delete headers["x-fixture-original-url"]
-      const body = request.method === "GET" || request.method === "HEAD" ? "" : await request.text()
-      let json: unknown
-      if (body.trim() !== "") {
-        try {
-          json = JSON.parse(body)
-        } catch {
-          json = undefined
-        }
-      }
-      const protocol = mcpProtocol(request, originalUrl)
-      if (protocol !== undefined) return protocol
-      const fixtureRequest: SyntheticFetchRequest = { url: original, method: request.method, headers, body, json }
       const attempt: FixtureAttempt = {
         method: request.method,
         url: original,
-        path: originalUrl.pathname,
-        query: Object.fromEntries(originalUrl.searchParams),
+        path: loopback.pathname,
+        query: Object.fromEntries(loopback.searchParams),
         apiKey: request.headers.has("x-api-key"),
-        body,
+        body: "",
       }
       requests.push(attempt)
       const stateBefore = JSON.stringify(state)
       const effectsBefore = effects.length
-      let answer: SyntheticFetchResponse
       try {
+        let originalUrl = loopback
+        try {
+          originalUrl = new URL(original)
+          attempt.path = originalUrl.pathname
+          attempt.query = Object.fromEntries(originalUrl.searchParams)
+        } catch {
+          // The malformed original is kept in the attempt and rejected by the fixture adapter.
+        }
+        const headers = Object.fromEntries([...request.headers.entries()].map(([name, value]) => [name.toLowerCase(), value]))
+        delete headers["x-fixture-original-url"]
+        const body = request.method === "GET" || request.method === "HEAD" ? "" : await request.text()
+        attempt.body = body
+        let json: unknown
+        if (body.trim() !== "") {
+          try {
+            json = JSON.parse(body)
+          } catch {
+            json = undefined
+          }
+        }
+        const protocol = mcpProtocol(request, originalUrl)
+        if (protocol !== undefined) {
+          attempt.status = protocol.status
+          attempt.stateUnchanged = true
+          attempt.effectCount = 0
+          return protocol
+        }
+        const fixtureRequest: SyntheticFetchRequest = { url: original, method: request.method, headers, body, json }
         const context: SyntheticProviderContext = {
           state: state as unknown as Record<string, unknown>,
           credentials,
           recordEffect: (effect) => effects.push(effect),
         }
-        answer = specterFixtureFetch(fixtureRequest, context)
+        const answer = specterFixtureFetch(fixtureRequest, context)
+        const status = answer.status ?? 200
+        attempt.status = status
+        attempt.stateUnchanged = JSON.stringify(state) === stateBefore
+        attempt.effectCount = effects.length - effectsBefore
+        const answerBody = typeof answer.body === "object" && answer.body !== null ? (answer.body as Record<string, unknown>) : undefined
+        if (typeof answerBody?.["errorCode"] === "string") attempt.errorCode = answerBody["errorCode"] as string
+        const responseBody =
+          answer.body === undefined || answer.body === null ? null : typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body)
+        return new Response(responseBody, { status, headers: answer.headers ?? {} })
       } catch (error) {
         attempt.status = 500
         attempt.error = error instanceof Error ? error.message : String(error)
@@ -115,22 +131,18 @@ export function startFixtureProvider(initial: SpecterFixtureState = createSpecte
         attempt.effectCount = effects.length - effectsBefore
         return Response.json({ errorCode: "FIXTURE_ERROR", message: attempt.error }, { status: 500 })
       }
-      const status = answer.status ?? 200
-      attempt.status = status
-      attempt.stateUnchanged = JSON.stringify(state) === stateBefore
-      attempt.effectCount = effects.length - effectsBefore
-      const answerBody = typeof answer.body === "object" && answer.body !== null ? (answer.body as Record<string, unknown>) : undefined
-      if (typeof answerBody?.["errorCode"] === "string") attempt.errorCode = answerBody["errorCode"] as string
-      const responseBody =
-        answer.body === undefined || answer.body === null ? null : typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body)
-      return new Response(responseBody, { status, headers: answer.headers ?? {} })
     },
   })
+  let closed = false
   return {
     origin: `http://127.0.0.1:${server.port}`,
     requests,
     effects,
     state,
-    close: () => server.stop(true),
+    close: async () => {
+      if (closed) return
+      closed = true
+      await server.stop(true)
+    },
   }
 }
