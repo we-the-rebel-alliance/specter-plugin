@@ -10,7 +10,10 @@ import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { OpenCodeClient } from "@opencode/client"
 import { Plugin } from "@opencode/plugin"
+import type { SyntheticProviderFixture } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import type { SpecterFixtureState } from "../conformance/synthetic-fixture.js"
 import { type FakeOptions, type FakeSpecter, startFakeSpecter } from "./fake-specter.js"
+import { startFixtureProvider, type FixtureProvider } from "./fixture-provider.js"
 import { routeFetch } from "./route-fetch.js"
 
 const REPO = realpathSync(fileURLToPath(new URL("../../", import.meta.url)))
@@ -128,6 +131,81 @@ export async function startHost(input: HostInput = {}) {
 
 export type Host = Awaited<ReturnType<typeof startHost>>
 
+interface FixtureHostInput {
+  readonly options?: Record<string, unknown>
+  readonly config?: (origin: string) => Record<string, unknown>
+  readonly version?: string
+  readonly fixture: SyntheticProviderFixture
+  readonly reuse?: { readonly root: string; readonly provider: FixtureProvider }
+}
+
+/** Starts the built plugin in the embedded host against the programmatic fixture's loopback provider. */
+export async function startFixtureHost(input: FixtureHostInput) {
+  const base = input.reuse?.root ?? join(ROOT, `fixture-host-${++hosts}`)
+  const work = join(base, "work")
+  mkdirSync(work, { recursive: true })
+  const provider = input.reuse?.provider ?? startFixtureProvider(structuredClone(input.fixture.state) as unknown as SpecterFixtureState)
+  router.target = provider.origin
+  const blockedBefore = router.blocked.length
+  const config = {
+    providers: { lmstudio: { settings: { baseURL: "" } }, ollama: { settings: { baseURL: "" } }, vllm: { settings: { baseURL: "" } } },
+    ...input.config?.(provider.origin),
+  }
+  const loaded = (await import(pathToFileURL(join(REPO, "dist", "index.js")).href)) as { readonly default: Plugin.Plugin }
+  const setup = loaded.default.setup as unknown as (context: Plugin.Context) => ReturnType<Plugin.Plugin["setup"]>
+  const plugin = Plugin.define({
+    id: loaded.default.id,
+    setup: (context) => setup({ ...context, options: input.options ?? {} } as never),
+  })
+  const { OpenCode } = (await import(pathToFileURL(join(SDK, manifest.exports["."].import)).href)) as typeof import("@opencode/sdk")
+  const client = (await OpenCode.create({
+    plugins: [plugin, probe],
+    app: { version: input.version ?? SDK_VERSION },
+    config: { content: JSON.stringify(config), directory: join(base, "config"), project: false, claude: false },
+    database: { path: join(base, "opencode.db") },
+    models: { fetch: false },
+    fs: { filewatcher: false },
+    log: { level: "error" },
+  })) as Client
+  const location = { directory: work }
+  const host = {
+    client,
+    location,
+    provider,
+    root: base,
+    probe: () => {
+      const ctx = probes.get(work)
+      if (!ctx) throw new Error("the probe plugin has not loaded")
+      return ctx
+    },
+    async close(options: { readonly keepProvider?: boolean } = {}) {
+      await client.close()
+      router.target = undefined
+      const blocked = router.blocked.slice(blockedBefore).filter((url) => !/\/\.well-known\//.test(url))
+      const leaked = blocked.length > 0 ? new Error(`the host tried to leave the machine: ${[...new Set(blocked)].join(", ")}`) : undefined
+      if (options.keepProvider === true) {
+        probes.delete(work)
+        if (leaked !== undefined) throw leaked
+        return
+      }
+      router.retired.add(provider.origin)
+      await provider.close()
+      if (leaked !== undefined) throw leaked
+    },
+  }
+  try {
+    await until("the Specter plugin has settled", async () => (await pluginState(host)) !== undefined && probes.has(work), 60_000)
+  } catch (error) {
+    await host.close().catch(() => undefined)
+    throw error
+  }
+  return host
+}
+
+export type FixtureHost = Awaited<ReturnType<typeof startFixtureHost>>
+
+type HostCore = Pick<Host, "client" | "location">
+
 export async function until<T>(what: string, check: () => Promise<T | false | undefined>, timeoutMs = 30_000): Promise<T> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
@@ -138,35 +216,36 @@ export async function until<T>(what: string, check: () => Promise<T | false | un
   }
 }
 
-export async function pluginState(host: Host) {
+export async function pluginState(host: HostCore) {
   const { data } = await host.client.plugin.list({ location: host.location })
   return data.find((plugin) => plugin.id === "specter")?.state
 }
 
-export async function specterServer(host: Host, name = "specter") {
+export async function specterServer(host: HostCore, name = "specter") {
   const { data } = await host.client.mcp.list({ location: host.location })
   return data.find((server) => server.name === name)
 }
 
-export const agentRules = async (host: Host) =>
+export const agentRules = async (host: HostCore) =>
   new Map((await host.client.agent.list({ location: host.location })).data.map((agent) => [agent.id as string, agent.permissions as Rule[]]))
 
 /** A session in the host's project, whose agent the host's rules are asserted against. */
-export const session = async (host: Host, agent = "build") => (await host.client.sessions.create({ agent, location: host.location })).id
+export const session = async (host: HostCore, agent = "build") => (await host.client.sessions.create({ agent, location: host.location })).id
 
 /** A session whose own rules are `permissions`, applied after the agent's. */
-export const sessionWithRules = async (host: Host, permissions: readonly Rule[], agent = "build") =>
+export const sessionWithRules = async (host: HostCore, permissions: readonly Rule[], agent = "build") =>
   (await host.client.sessions.create({ agent, permissions: permissions as never, location: host.location })).id
 
 /** One RPC call through the host's own transport: `POST /api/rpc/specter/<method>`. */
-export async function rpc(host: Host, method: string, input: unknown, sessionID?: string) {
+export async function rpc(host: HostCore, method: string, input: unknown, sessionID?: string, decision: "once" | "always" | "reject" = "once") {
   const id = sessionID ?? (await session(host))
   let settled = false
+  let asked: string | undefined
   const call = host.client.rpc.call({ rpcID: "specter", method, input: { sessionID: id, input } as never, location: host.location }).then(
-    (answer) => ({ ok: true as const, output: (answer as { output?: unknown } | undefined)?.output }),
+    (answer) => ({ ok: true as const, asked, output: (answer as { output?: unknown } | undefined)?.output }),
     (error: unknown) => {
       const failure = error as { type?: string; message?: string; data?: { code?: string } }
-      return { ok: false as const, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
+      return { ok: false as const, asked, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
     },
   ).finally(() => {
     settled = true
@@ -175,7 +254,8 @@ export async function rpc(host: Host, method: string, input: unknown, sessionID?
     const pending = await host.client.permission.list({ sessionID: id })
     const request = pending.find((item) => item.action === `specter.${method}`)
     if (request) {
-      await host.client.permission.reply({ sessionID: id, requestID: request.id, decision: "once" })
+      asked = request.action
+      await host.client.permission.reply({ sessionID: id, requestID: request.id, decision })
       break
     }
     await Promise.race([call, Bun.sleep(25)])
@@ -184,4 +264,4 @@ export async function rpc(host: Host, method: string, input: unknown, sessionID?
 }
 
 /** The status answer, over RPC. */
-export const status = (host: Host) => rpc(host, "status", {}) as Promise<{ ok: true; output: Record<string, unknown> } | { ok: false; code: string; message: string }>
+export const status = (host: HostCore) => rpc(host, "status", {}) as Promise<{ ok: true; output: Record<string, unknown> } | { ok: false; code: string; message: string }>

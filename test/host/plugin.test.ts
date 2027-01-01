@@ -1,12 +1,28 @@
 // The built plugin in an embedded OpenCode 2.6.7 host, against the loopback fake. Nothing leaves the machine: close()
 // fails the test if the host tried.
 import { afterAll, describe, expect, test } from "bun:test"
-import { readdirSync, readFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { request as httpRequest } from "node:http"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { createFixture, SPECTER_TEAM_KEY } from "../conformance/synthetic-fixture.js"
 import { AUTHORIZATION_SERVER, FAKE_COMPANY, FAKE_SEARCHES, SPECTER_MCP_ORIGIN } from "./fake-specter.js"
-import { agentRules, cleanup, pluginState, rpc, session, sessionWithRules, specterServer, startHost, status, until, type Host } from "./harness.js"
+import {
+  agentRules,
+  cleanup,
+  pluginState,
+  rpc,
+  session,
+  sessionWithRules,
+  specterServer,
+  startFixtureHost,
+  startHost,
+  status,
+  until,
+  type FixtureHost,
+  type Host,
+} from "./harness.js"
 
 afterAll(cleanup)
 
@@ -32,7 +48,7 @@ let calls = 0
  * Runs one of the plugin's tools through the host's own executor, as the agent's session: any permission prompt is
  * answered `decision`, and the call's output or error is returned.
  */
-async function toolRunById(host: Host, sessionID: string, toolID: string, action: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
+async function toolRunById(host: Host | FixtureHost, sessionID: string, toolID: string, action: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
   const executor = await until(`${toolID} is registered`, async () => (await host.probe().tool.list()).find((item) => item.id === toolID))
   const context = { sessionID, agent: "build", messageID: "msg_host_test", id: `call_host_test_${++calls}`, signal: new AbortController().signal, progress: async () => {} }
   let settled = false
@@ -60,8 +76,33 @@ async function toolRunById(host: Host, sessionID: string, toolID: string, action
 }
 
 /** Runs one of the plugin's own tools through the host's own executor, as the agent's session. */
-async function toolRun(host: Host, sessionID: string, method: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
+async function toolRun(host: Host | FixtureHost, sessionID: string, method: string, input: Record<string, unknown>, decision: "once" | "always" | "reject" = "once") {
   return toolRunById(host, sessionID, `specter_${method}`, `specter.${method}`, input, decision)
+}
+
+/** Connects the synthetic team key on a fixture-backed host. */
+async function connectFixtureKey(host: FixtureHost, key = SPECTER_TEAM_KEY) {
+  await host.client.integration.connect.key({ integrationID: TEAM_INTEGRATION, key, label: "team", location: host.location } as never)
+}
+
+/** Compares the committed built entry with the entry in a fresh local pack, once per test process. */
+let packedEntryCheck: Promise<void> | undefined
+function checkPackedEntryMatchesDist(): Promise<void> {
+  packedEntryCheck ??= (async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "specter-fixture-pack-"))
+    try {
+      const packed = Bun.spawnSync(["npm", "pack", "--ignore-scripts", "--pack-destination", scratch], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+      if (packed.exitCode !== 0) throw new Error(`npm pack failed: ${packed.stderr.toString()}`)
+      const tarballs = readdirSync(scratch).filter((name) => name.endsWith(".tgz"))
+      expect(tarballs).toHaveLength(1)
+      const extracted = Bun.spawnSync(["tar", "-xOf", join(scratch, tarballs[0]!), "package/dist/index.js"], { cwd: REPO, stdout: "pipe", stderr: "pipe" })
+      if (extracted.exitCode !== 0) throw new Error(`tar extract failed: ${extracted.stderr.toString()}`)
+      expect(Buffer.compare(Buffer.from(extracted.stdout), readFileSync(join(REPO, "dist", "index.js")))).toBe(0)
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  })()
+  return packedEntryCheck
 }
 
 /** A GET over plain HTTP, outside the fetch router, which allows no loopback but the fake and follows no redirect. */
@@ -754,6 +795,432 @@ describe("the plugin in a host", () => {
       expect(paid.ok).toBe(true)
     } finally {
       await readOnly.close()
+    }
+  }, 300_000)
+
+  test("fixture-backed host: packed entry, all four ask reads as permitted, once-approved and refused, both aliases and all sources", async () => {
+    await checkPackedEntryMatchesDist()
+    const fixture = createFixture()
+    const host = await startFixtureHost({ options: { access: "all", accounts: { work: {}, personal: {} } }, fixture })
+    try {
+      await connectFixtureKey(host)
+      const provider = host.provider
+      const initialState = JSON.stringify(provider.state)
+      expect(provider.effects).toEqual([])
+      const methods = ["get_company", "saved_search_results", "companies_snapshot", "events_list"] as const
+      const allowSession = await sessionWithRules(
+        host,
+        methods.map((method) => ({ action: `specter.${method}`, resource: "*", effect: "allow" as const })),
+      )
+      const askSession = await sessionWithRules(
+        host,
+        methods.map((method) => ({ action: `specter.${method}`, resource: "*", effect: "ask" as const })),
+      )
+      const listed = await rpc(host, "accounts_list", {})
+      expect(listed.ok).toBe(true)
+      if (listed.ok) {
+        expect(listed.output).toMatchObject({
+          accounts: [
+            { account: "work", server: "specter-work", active: false },
+            { account: "personal", server: "specter-personal", active: false },
+          ],
+          trust: "untrusted",
+        })
+      }
+      const since = new Date(Math.floor((Date.now() - 86_400_000) / 1000) * 1000).toISOString()
+      const cases = [
+        {
+          method: "get_company",
+          input: { id: "hedgehog-co" },
+          path: "/api/v1/companies/hedgehog-co",
+          verify: (output: Record<string, unknown>) => expect(output).toMatchObject({ company: { id: "hedgehog-co", name: "Hedgehog Labs" }, cost: { credits: 1 }, trust: "untrusted" }),
+        },
+        {
+          method: "saved_search_results",
+          input: { searchId: "5432" },
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) => {
+            expect(output).toMatchObject({ searchId: "5432", page: 0, limit: 25, truncated: false, cost: { credits: 3 }, trust: "untrusted" })
+            expect((output["companies"] as { id: string }[]).map((company) => company.id)).toEqual(["hedgehog-co", "otter-co", "badger-co"])
+          },
+        },
+        {
+          method: "companies_snapshot",
+          input: { account: "work", source: "companies", searchId: "5432", limit: 25 },
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) => {
+            expect(output).toMatchObject({ account: "work", cost: { units: [{ per: "company", count: 3 }] }, trust: "untrusted" })
+            expect(((output["data"] as { rows: { id: string }[] }).rows).map((row) => row.id)).toEqual(["hedgehog-co", "otter-co", "badger-co"])
+          },
+        },
+        {
+          method: "companies_snapshot",
+          input: { account: "personal", source: "companies", searchId: "7788", limit: 25 },
+          path: "/api/v1/searches/companies/7788/results",
+          verify: (output: Record<string, unknown>) => {
+            expect(output).toMatchObject({ account: "personal", cost: { units: [{ per: "company", count: 1 }] }, trust: "untrusted" })
+            expect(((output["data"] as { rows: { id: string }[] }).rows).map((row) => row.id)).toEqual(["badger-co"])
+          },
+        },
+        {
+          method: "events_list",
+          input: { account: "work", source: "saved", scope: { search: "5432" }, since, limit: 100 },
+          path: "/api/v1/searches/companies/5432/results",
+          verify: (output: Record<string, unknown>) => {
+            expect(output).toMatchObject({
+              account: "work",
+              source: "saved",
+              scope: { search: "5432" },
+              plugin: "@we-the-rebel-alliance/specter-plugin",
+              trust: "untrusted",
+              cost: { units: [{ per: "company", count: 3 }] },
+              more: false,
+            })
+            expect((output["events"] as { external_id: string }[]).map((event) => event.external_id)).toEqual([
+              "company:hedgehog-co",
+              "company:otter-co",
+              "company:badger-co",
+            ])
+          },
+        },
+        {
+          method: "events_list",
+          input: { account: "personal", source: "saved", scope: { search: "7788" }, since, limit: 100 },
+          path: "/api/v1/searches/companies/7788/results",
+          verify: (output: Record<string, unknown>) => {
+            expect(output).toMatchObject({ account: "personal", source: "saved", scope: { search: "7788" }, trust: "untrusted", cost: { units: [{ per: "company", count: 1 }] } })
+            expect((output["events"] as { external_id: string }[]).map((event) => event.external_id)).toEqual(["company:badger-co"])
+          },
+        },
+      ] as const
+      for (const item of cases) {
+        let before = provider.requests.length
+        const permitted = await toolRun(host, allowSession, item.method, item.input, "once")
+        expect(permitted.asked, `${item.method} permitted`).toBeUndefined()
+        expect(permitted.ok, `${item.method} permitted`).toBe(true)
+        if (!permitted.ok) continue
+        item.verify(permitted.value.output as Record<string, unknown>)
+        let sent = provider.requests.slice(before)
+        expect(sent, `${item.method} permitted attempt`).toHaveLength(1)
+        expect(sent[0]).toMatchObject({ method: "GET", path: item.path, status: 200 })
+
+        before = provider.requests.length
+        const rpcApproved = await rpc(host, item.method, item.input, askSession, "once")
+        expect(rpcApproved.asked, `${item.method} rpc approved ask`).toBe(`specter.${item.method}`)
+        expect(rpcApproved.ok, `${item.method} rpc approved`).toBe(true)
+        if (rpcApproved.ok) item.verify(rpcApproved.output as Record<string, unknown>)
+        expect(provider.requests.slice(before), `${item.method} rpc approved attempt`).toHaveLength(1)
+
+        before = provider.requests.length
+        const rpcRefused = await rpc(host, item.method, item.input, askSession, "reject")
+        expect(rpcRefused.asked, `${item.method} rpc refused ask`).toBe(`specter.${item.method}`)
+        expect(rpcRefused.ok, `${item.method} rpc refused`).toBe(false)
+        if (!rpcRefused.ok) expect(rpcRefused.code, `${item.method} rpc refused code`).toBe("PERMISSION_DENIED")
+        expect(provider.requests.length, `${item.method} rpc refusal attempts`).toBe(before)
+
+        before = provider.requests.length
+        const toolApproved = await toolRun(host, askSession, item.method, item.input, "once")
+        expect(toolApproved.asked, `${item.method} tool approved ask`).toBe(`specter.${item.method}`)
+        expect(toolApproved.ok, `${item.method} tool approved`).toBe(true)
+        if (toolApproved.ok) item.verify(toolApproved.value.output as Record<string, unknown>)
+        expect(provider.requests.slice(before), `${item.method} tool approved attempt`).toHaveLength(1)
+
+        before = provider.requests.length
+        const toolRefused = await toolRun(host, askSession, item.method, item.input, "reject")
+        expect(toolRefused.asked, `${item.method} tool refused ask`).toBe(`specter.${item.method}`)
+        expect(toolRefused.ok, `${item.method} tool refused`).toBe(false)
+        if (!toolRefused.ok) expect(toolRefused.error, `${item.method} tool refused`).toMatch(/PERMISSION_DENIED|rejected/i)
+        expect(provider.requests.length, `${item.method} tool refusal attempts`).toBe(before)
+      }
+
+      // Free reads and all three named sources over both aliases.
+      let before = provider.requests.length
+      const free = await toolRun(host, allowSession, "list_saved_searches", {}, "once")
+      expect(free.ok).toBe(true)
+      if (free.ok) expect((free.value.output as { options: { id: string }[] }).options.map((option) => option.id)).toEqual(["5432", "7788"])
+      expect(provider.requests.slice(before)).toMatchObject([{ method: "GET", path: "/api/v1/searches", status: 200 }])
+
+      before = provider.requests.length
+      const resolved = await toolRun(host, allowSession, "search_companies", { domains: ["otter.example", "hedgehog.example", "unknown.example"] }, "once")
+      expect(resolved.ok).toBe(true)
+      if (resolved.ok) {
+        expect((resolved.value.output as { resolved: { domain: string; matches: { id: string }[] }[] }).resolved.map((group) => [group.domain, group.matches.map((match) => match.id)])).toEqual([
+          ["otter.example", ["otter-co"]],
+          ["hedgehog.example", ["hedgehog-co"]],
+          ["unknown.example", []],
+        ])
+      }
+      expect(provider.requests.slice(before)).toMatchObject([{ method: "POST", path: "/api/v1/companies/resolve", status: 200 }])
+
+      for (const alias of ["work", "personal"]) {
+        before = provider.requests.length
+        const snapshot = await toolRun(host, allowSession, "saved_searches_snapshot", { account: alias, source: "saved-searches" }, "once")
+        expect(snapshot.ok).toBe(true)
+        if (snapshot.ok) {
+          expect(snapshot.value.output).toMatchObject({ account: alias, trust: "untrusted" })
+          expect((snapshot.value.output as { data: { rows: { id: string }[] } }).data.rows.map((row) => row.id)).toEqual(["5432", "7788"])
+        }
+        expect(provider.requests.slice(before)).toMatchObject([{ method: "GET", path: "/api/v1/searches", status: 200 }])
+        for (const source of ["saved", "saved-searches", "companies"]) {
+          before = provider.requests.length
+          const probed = await toolRun(host, allowSession, "probe", { account: alias, source }, "once")
+          expect(probed.ok).toBe(true)
+          if (probed.ok) {
+            expect(probed.value.output).toMatchObject({
+              account: alias,
+              source,
+              owner: { id: "unverified:specter-team-key", label: "Specter team API key", verified: false },
+              trust: "untrusted",
+            })
+          }
+          expect(provider.requests.slice(before)).toMatchObject([{ method: "GET", path: "/api/v1/organization/credits", status: 200 }])
+        }
+      }
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+      expect(provider.requests.every((attempt) => attempt.status === 200)).toBe(true)
+    } finally {
+      await host.close()
+    }
+  }, 300_000)
+
+  test("fixture-backed host: complete nonempty saved-search cursor continuation survives restart and rejects wrong owner, alias or scope with zero attempts", async () => {
+    const fixture = createFixture()
+    const options = { access: "all", accounts: { work: {}, personal: {} } }
+    const host = await startFixtureHost({ options, fixture })
+    let restarted: FixtureHost | undefined
+    let firstClosed = false
+    try {
+      await connectFixtureKey(host)
+      const provider = host.provider
+      const initialState = JSON.stringify(provider.state)
+      const sessionID = await session(host)
+      const since = new Date(Math.floor((Date.now() - 86_400_000) / 1000) * 1000).toISOString()
+      const first = await toolRun(host, sessionID, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, since, limit: 2 }, "once")
+      expect(first.asked).toBeUndefined()
+      expect(first.ok).toBe(true)
+      if (!first.ok) return
+      const firstPage = first.value.output as { account: string; events: { external_id: string }[]; cursor: string; more: boolean; owner: unknown; cost: unknown }
+      expect(firstPage.account).toBe("work")
+      expect(firstPage.events.map((event) => event.external_id)).toEqual(["company:hedgehog-co", "company:otter-co"])
+      expect(firstPage.more).toBe(true)
+      expect(firstPage.owner).toEqual({ id: "unverified:specter-team-key", label: "Specter team API key", verified: false })
+      expect(firstPage.cost).toEqual({ units: [{ per: "company", count: 2 }] })
+      expect(provider.requests).toHaveLength(1)
+      expect(provider.requests[0]).toMatchObject({
+        method: "GET",
+        path: "/api/v1/searches/companies/5432/results",
+        status: 200,
+        query: { new_results_after: since, page: "0", limit: "2" },
+      })
+
+      firstClosed = true
+      await host.close({ keepProvider: true })
+      restarted = await startFixtureHost({ options, fixture, reuse: { root: host.root, provider: host.provider } })
+      const restartedProvider = restarted.provider
+      const nextSession = await session(restarted)
+      const beforeContinuation = restartedProvider.requests.length
+      const second = await toolRun(restarted, nextSession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor: firstPage.cursor, limit: 2 }, "once")
+      expect(second.asked).toBeUndefined()
+      expect(second.ok).toBe(true)
+      if (!second.ok) return
+      const secondPage = second.value.output as { account: string; events: { external_id: string }[]; cursor: string; more: boolean; cost: unknown }
+      expect(secondPage.account).toBe("work")
+      expect(secondPage.events.map((event) => event.external_id)).toEqual(["company:badger-co"])
+      expect(secondPage.more).toBe(false)
+      expect(secondPage.cost).toEqual({ units: [{ per: "company", count: 3 }] })
+      const continuationAttempts = restartedProvider.requests.slice(beforeContinuation)
+      expect(continuationAttempts).toHaveLength(2)
+      expect(continuationAttempts.map((attempt) => attempt.query)).toEqual([
+        { new_results_after: since, page: "0", limit: "2" },
+        { new_results_after: since, page: "1", limit: "2" },
+      ])
+      const delivered = [...firstPage.events.map((event) => event.external_id), ...secondPage.events.map((event) => event.external_id)]
+      expect(delivered).toEqual(["company:hedgehog-co", "company:otter-co", "company:badger-co"])
+      expect(new Set(delivered).size).toBe(3)
+
+      // Wrong alias, wrong saved-search scope and wrong team-key owner are refused before any provider fetch.
+      const beforeCross = restartedProvider.requests.length
+      const crossed = await toolRun(restarted, nextSession, "events_list", { account: "personal", source: "saved", scope: { search: "5432" }, cursor: firstPage.cursor, limit: 2 }, "once")
+      expect(crossed.ok).toBe(false)
+      expect(!crossed.ok && crossed.error).toMatch(/CURSOR_INVALID/)
+      expect(restartedProvider.requests.length, "crossed alias fetched nothing").toBe(beforeCross)
+      const wrongScope = await toolRun(restarted, nextSession, "events_list", { account: "work", source: "saved", scope: { search: "7788" }, cursor: firstPage.cursor, limit: 2 }, "once")
+      expect(wrongScope.ok).toBe(false)
+      expect(!wrongScope.ok && wrongScope.error).toMatch(/CURSOR_INVALID/)
+      expect(restartedProvider.requests.length, "wrong scope fetched nothing").toBe(beforeCross)
+
+      const beforePersonal = restartedProvider.requests.length
+      const personalPage = await toolRun(restarted, nextSession, "events_list", { account: "personal", source: "saved", scope: { search: "7788" }, since, limit: 25 }, "once")
+      expect(personalPage.ok).toBe(true)
+      if (personalPage.ok) {
+        const page = personalPage.value.output as { account: string; events: { external_id: string }[]; more: boolean; cost: unknown }
+        expect(page.account).toBe("personal")
+        expect(page.events.map((event) => event.external_id)).toEqual(["company:badger-co"])
+        expect(page.more).toBe(false)
+        expect(page.cost).toEqual({ units: [{ per: "company", count: 1 }] })
+      }
+      expect(restartedProvider.requests.length - beforePersonal).toBe(1)
+
+      const beforeOwner = restartedProvider.requests.length
+      await connectFixtureKey(restarted, "synthetic-other-team-value")
+      const wrongOwner = await toolRun(restarted, nextSession, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, cursor: firstPage.cursor, limit: 2 }, "once")
+      expect(wrongOwner.ok).toBe(false)
+      expect(!wrongOwner.ok && wrongOwner.error).toMatch(/CURSOR_INVALID/)
+      expect(restartedProvider.requests.length, "wrong owner fetched nothing").toBe(beforeOwner)
+      expect(restartedProvider.effects).toEqual([])
+      expect(JSON.stringify(restartedProvider.state)).toBe(initialState)
+    } finally {
+      if (restarted !== undefined) await restarted.close()
+      else if (!firstClosed) await host.close()
+      else await host.provider.close()
+    }
+  }, 300_000)
+
+  test("fixture-backed host: dynamic account slots change real host state and sibling identities with zero provider writes", async () => {
+    const fixture = createFixture()
+    const host = await startFixtureHost({ options: { access: "all", accounts: { work: {}, personal: {} } }, fixture })
+    try {
+      await connectFixtureKey(host)
+      const provider = host.provider
+      const initialState = JSON.stringify(provider.state)
+      const beforeAttempts = provider.requests.length
+      const sessionID = await session(host)
+      const beforeList = await rpc(host, "accounts_list", {})
+      expect(beforeList.ok).toBe(true)
+      const beforeAccounts = beforeList.ok ? (beforeList.output as { accounts: { account: string }[] }).accounts : []
+      expect(beforeAccounts.map((entry) => entry.account)).toEqual(["work", "personal"])
+      const siblingsBefore = beforeAccounts.slice(0, 2)
+      const serverNames = async () =>
+        (await host.client.mcp.list({ location: host.location })).data
+          .map((server) => server.name)
+          .filter((name) => name.startsWith("specter-"))
+          .sort()
+      expect(await serverNames()).toEqual(["specter-personal", "specter-work"])
+
+      const added = await toolRun(host, sessionID, "accounts_add", { alias: "a0123456789ab", label: "synthetic extra" }, "once")
+      expect(added.asked).toBeUndefined()
+      expect(added.ok).toBe(true)
+      if (added.ok) expect(added.value.output).toMatchObject({ alias: "a0123456789ab", name: "specter-a0123456789ab", label: "synthetic extra", problems: [] })
+      expect(provider.requests.length, "accounts_add made no provider fetch").toBe(beforeAttempts)
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+      const afterAdd = await rpc(host, "accounts_list", {})
+      expect(afterAdd.ok).toBe(true)
+      const addedAccounts = afterAdd.ok ? (afterAdd.output as { accounts: { account: string }[] }).accounts : []
+      expect(addedAccounts.map((entry) => entry.account)).toEqual(["work", "personal", "a0123456789ab"])
+      expect(addedAccounts.slice(0, 2)).toEqual(siblingsBefore)
+      expect(await serverNames()).toEqual(["specter-a0123456789ab", "specter-personal", "specter-work"])
+
+      const duplicate = await toolRun(host, sessionID, "accounts_add", { alias: "a0123456789ab" }, "once")
+      expect(duplicate.ok).toBe(false)
+      if (!duplicate.ok) expect(duplicate.error).toMatch(/INPUT_INVALID|already/i)
+      const afterDuplicate = await rpc(host, "accounts_list", {})
+      expect(afterDuplicate.ok && (afterDuplicate.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal", "a0123456789ab"])
+      expect(provider.requests.length).toBe(beforeAttempts)
+
+      const current = await status(host)
+      expect(current.ok).toBe(true)
+      if (current.ok) expect((current.output["accounts"] as { alias: string }[]).map((entry) => entry.alias)).toEqual(["work", "personal", "a0123456789ab"])
+
+      const removed = await toolRun(host, sessionID, "accounts_remove", { alias: "a0123456789ab" }, "once")
+      expect(removed.ok).toBe(true)
+      if (removed.ok) expect(removed.value.output).toMatchObject({ alias: "a0123456789ab", name: "specter-a0123456789ab", removed: true, problems: [] })
+      const afterRemove = await rpc(host, "accounts_list", {})
+      expect(afterRemove.ok && (afterRemove.output as { accounts: { account: string }[] }).accounts).toEqual(siblingsBefore)
+      expect(await serverNames()).toEqual(["specter-personal", "specter-work"])
+      const removeAgain = await toolRun(host, sessionID, "accounts_remove", { alias: "a0123456789ab" }, "once")
+      expect(removeAgain.ok).toBe(false)
+      if (!removeAgain.ok) expect(removeAgain.error).toMatch(/ACCOUNT_UNKNOWN/)
+      expect(provider.requests.length, "dynamic account edits made no provider fetch").toBe(beforeAttempts)
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+    } finally {
+      await host.close()
+    }
+  }, 300_000)
+
+  test("fixture-backed host: unsuccessful fetches are counted attempts with no state effect", async () => {
+    const fixture = createFixture()
+    const host = await startFixtureHost({ options: { access: "all", accounts: { work: {} } }, fixture })
+    try {
+      const provider = host.provider
+      const initialState = JSON.stringify(provider.state)
+      const sessionID = await session(host)
+      await connectFixtureKey(host, "synthetic-other-team-value")
+      const wrong = await toolRun(host, sessionID, "probe", { account: "work" }, "once")
+      expect(wrong.ok).toBe(false)
+      if (!wrong.ok) expect(wrong.error).toMatch(/NEEDS_SIGN_IN/)
+      expect(provider.requests).toHaveLength(1)
+      expect(provider.requests[0]).toMatchObject({ method: "GET", path: "/api/v1/organization/credits", status: 401, errorCode: "API_KEY_NOT_VALID" })
+      const wrongAgain = await toolRun(host, sessionID, "probe", { account: "work" }, "once")
+      expect(wrongAgain.ok).toBe(false)
+      expect(provider.requests).toHaveLength(2)
+      expect(provider.requests[1]).toMatchObject({ status: 401, errorCode: "API_KEY_NOT_VALID" })
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+
+      await connectFixtureKey(host, SPECTER_TEAM_KEY)
+      const missing = await toolRun(host, sessionID, "get_company", { id: "missing-co" }, "once")
+      expect(missing.ok).toBe(false)
+      expect(provider.requests).toHaveLength(3)
+      expect(provider.requests[2]).toMatchObject({ method: "GET", path: "/api/v1/companies/missing-co", status: 404, errorCode: "NOT_FOUND" })
+      const good = await toolRun(host, sessionID, "get_company", { id: "hedgehog-co" }, "once")
+      expect(good.ok).toBe(true)
+      expect(provider.requests).toHaveLength(4)
+      expect(provider.requests[3]).toMatchObject({ method: "GET", path: "/api/v1/companies/hedgehog-co", status: 200 })
+      expect(provider.requests.map((attempt) => attempt.status)).toEqual([401, 401, 404, 200])
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+    } finally {
+      await host.close()
+    }
+  }, 300_000)
+
+  test("fixture-backed host: access level, alias resolution and permission refusal stay distinct and fetch nothing on refusal", async () => {
+    const fixture = createFixture()
+    const host = await startFixtureHost({ options: { access: "read-only", accounts: { work: {}, personal: {} } }, fixture })
+    try {
+      await connectFixtureKey(host)
+      const provider = host.provider
+      const initialState = JSON.stringify(provider.state)
+      const sessionID = await session(host)
+      const since = new Date(Math.floor((Date.now() - 86_400_000) / 1000) * 1000).toISOString()
+      const added = await toolRun(host, sessionID, "accounts_add", { alias: "a0123456789ab" }, "once")
+      expect(added.asked).toBeUndefined()
+      expect(added.ok).toBe(false)
+      if (!added.ok) expect(added.error).toMatch(/PERMISSION_DENIED/)
+      const removed = await toolRun(host, sessionID, "accounts_remove", { alias: "a0123456789ab" }, "once")
+      expect(removed.asked).toBeUndefined()
+      expect(removed.ok).toBe(false)
+      if (!removed.ok) expect(removed.error).toMatch(/PERMISSION_DENIED/)
+      expect(provider.requests).toHaveLength(0)
+
+      const missing = await rpc(host, "events_list", { source: "saved", scope: { search: "5432" }, since }, sessionID)
+      expect(missing.ok).toBe(false)
+      expect(!missing.ok && missing.code).toBe("ACCOUNT_REQUIRED")
+      const unknown = await rpc(host, "events_list", { account: "nobodyhere", source: "saved", scope: { search: "5432" }, since }, sessionID)
+      expect(unknown.ok).toBe(false)
+      expect(!unknown.ok && unknown.code).toBe("ACCOUNT_UNKNOWN")
+      const invalid = await rpc(host, "get_company", { id: "bad id" }, sessionID)
+      expect(invalid.ok).toBe(false)
+      if (!invalid.ok) expect(invalid.code).toMatch(/INPUT_INVALID|rpc\.invalid_input/)
+      expect(provider.requests, "alias and input refusals fetched nothing").toHaveLength(0)
+
+      const probed = await rpc(host, "probe", { account: "work", source: "saved" }, sessionID)
+      expect(probed.ok).toBe(true)
+      expect(probed.asked).toBeUndefined()
+      expect(provider.requests.slice(-1)).toMatchObject([{ method: "GET", path: "/api/v1/organization/credits", status: 200 }])
+      const paid = await toolRun(host, sessionID, "events_list", { account: "work", source: "saved", scope: { search: "5432" }, since, limit: 100 }, "once")
+      expect(paid.asked).toBeUndefined()
+      expect(paid.ok).toBe(true)
+      expect(provider.requests.slice(-1)).toMatchObject([{ method: "GET", path: "/api/v1/searches/companies/5432/results", status: 200 }])
+      const listed = await rpc(host, "accounts_list", {}, sessionID)
+      expect(listed.ok && (listed.output as { accounts: { account: string }[] }).accounts.map((entry) => entry.account)).toEqual(["work", "personal"])
+      expect(provider.effects).toEqual([])
+      expect(JSON.stringify(provider.state)).toBe(initialState)
+    } finally {
+      await host.close()
     }
   }, 300_000)
 
