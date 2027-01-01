@@ -205,6 +205,7 @@ export async function startFixtureHost(input: FixtureHostInput) {
 export type FixtureHost = Awaited<ReturnType<typeof startFixtureHost>>
 
 type HostCore = Pick<Host, "client" | "location">
+type AskObserver = (request: Record<string, unknown>, info: { readonly settled: boolean; readonly callID?: string }) => void | Promise<void>
 
 export async function until<T>(what: string, check: () => Promise<T | false | undefined>, timeoutMs = 30_000): Promise<T> {
   const deadline = Date.now() + timeoutMs
@@ -237,15 +238,23 @@ export const sessionWithRules = async (host: HostCore, permissions: readonly Rul
   (await host.client.sessions.create({ agent, permissions: permissions as never, location: host.location })).id
 
 /** One RPC call through the host's own transport: `POST /api/rpc/specter/<method>`. */
-export async function rpc(host: HostCore, method: string, input: unknown, sessionID?: string, decision: "once" | "always" | "reject" = "once") {
+export async function rpc(
+  host: HostCore,
+  method: string,
+  input: unknown,
+  sessionID?: string,
+  decision: "once" | "always" | "reject" = "once",
+  observe?: AskObserver,
+) {
   const id = sessionID ?? (await session(host))
   let settled = false
   let asked: string | undefined
+  let askedRequest: Record<string, unknown> | undefined
   const call = host.client.rpc.call({ rpcID: "specter", method, input: { sessionID: id, input } as never, location: host.location }).then(
-    (answer) => ({ ok: true as const, asked, output: (answer as { output?: unknown } | undefined)?.output }),
+    (answer) => ({ ok: true as const, asked, askedRequest, output: (answer as { output?: unknown } | undefined)?.output }),
     (error: unknown) => {
       const failure = error as { type?: string; message?: string; data?: { code?: string } }
-      return { ok: false as const, asked, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
+      return { ok: false as const, asked, askedRequest, code: failure.data?.code ?? failure.type ?? "UNAVAILABLE", message: failure.message ?? String(error) }
     },
   ).finally(() => {
     settled = true
@@ -255,6 +264,8 @@ export async function rpc(host: HostCore, method: string, input: unknown, sessio
     const request = pending.find((item) => item.action === `specter.${method}`)
     if (request) {
       asked = request.action
+      askedRequest = request as unknown as Record<string, unknown>
+      if (observe !== undefined) await observe(askedRequest, { settled })
       await host.client.permission.reply({ sessionID: id, requestID: request.id, decision })
       break
     }

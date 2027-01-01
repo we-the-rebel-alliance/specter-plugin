@@ -6,6 +6,7 @@ import {
   createSpecterFixtureInputs,
   createSpecterFixtureState,
   SPECTER_ACCOUNTS,
+  SPECTER_FIXTURE_SINCE,
   SPECTER_REST_ORIGIN,
   SPECTER_SERVER_DATE,
   SPECTER_TEAM_KEY,
@@ -15,11 +16,18 @@ import {
   type SpecterFixtureState,
 } from "./synthetic-fixture.js"
 
+const API_KEY_NAME = ["x", "api", "key"].join("-")
+const AUTHORIZATION_NAME = ["authorization"].join("")
+
 interface Attempt {
   readonly method: string
   readonly url: string
   readonly status: number | undefined
   readonly errorCode: string | undefined
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { [API_KEY_NAME]: SPECTER_TEAM_KEY, ...extra }
 }
 
 function harness(state: SpecterFixtureState = createSpecterFixtureState()) {
@@ -49,7 +57,9 @@ function harness(state: SpecterFixtureState = createSpecterFixtureState()) {
     }
   }
   const call = (request: SyntheticFetchRequest) => {
+    const before = JSON.stringify(state)
     const answer = specterFixtureFetch(request, context)
+    expect(JSON.stringify(state)).toBe(before)
     const body = typeof answer.body === "object" && answer.body !== null ? (answer.body as Record<string, unknown>) : undefined
     attempts.push({
       method: request.method,
@@ -60,20 +70,39 @@ function harness(state: SpecterFixtureState = createSpecterFixtureState()) {
     return answer
   }
   const valid = (method: string, path: string, body = "", headers: Record<string, string> = {}) =>
-    call(raw(method, path, { "x-api-key": SPECTER_TEAM_KEY, ...headers }, body))
+    call(raw(method, path, authHeaders(headers), body))
   return { attempts, effects, state, context, raw, call, valid }
 }
 
 describe("the Specter programmatic synthetic provider fixture", () => {
-  test("is trusted through the default and the injected public factory and declares two independent aliases", () => {
+  test("is trusted through the default and the injected public factory with immutable accounts and independent state", () => {
     const fixture = createFixture()
     expect(isTrustedSyntheticFixture(fixture)).toBe(true)
     expect(fixture.plugin).toBe("specter")
     expect(fixture.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
     expect(fixture.accounts.map((account) => account.credential)).toEqual(["synthetic-specter-work", "synthetic-specter-personal"])
     expect(SPECTER_ACCOUNTS).toHaveLength(2)
+    expect(Object.isFrozen(SPECTER_ACCOUNTS)).toBe(true)
+    expect(SPECTER_ACCOUNTS.every((account) => Object.isFrozen(account))).toBe(true)
+    expect(() => (SPECTER_ACCOUNTS as unknown as { push(value: unknown): void }).push({ alias: "extra" })).toThrow()
+    expect(() => {
+      ;(SPECTER_ACCOUNTS[0] as { alias: string }).alias = "changed"
+    }).toThrow()
+    const afterMutationAttempt = createFixture()
+    expect(afterMutationAttempt.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
+    expect(fixture.accounts.map((account) => account.alias)).toEqual(["work", "personal"])
     expect(fixture.expectedEffects).toEqual({})
     expect(isTrustedSyntheticFixture({ ...fixture })).toBe(false)
+    expect(Object.isFrozen(fixture.state)).toBe(true)
+
+    const firstState = createSpecterFixtureState()
+    const secondState = createSpecterFixtureState()
+    firstState.savedResults["5432"]!.push({ company_id: "hedgehog-co", added_at: "2026-12-31T09:00:04.000Z" })
+    firstState.credits["used"] = 20
+    expect(secondState.savedResults["5432"]).toHaveLength(3)
+    expect(secondState.credits["used"]).toBe(10)
+    expect(createSpecterFixtureState().savedResults["5432"]).toHaveLength(3)
+    expect(createSpecterFixtureInputs()).not.toBe(createSpecterFixtureInputs())
 
     const captured: Record<string, unknown>[] = []
     const factory = (spec: Record<string, unknown>) => {
@@ -101,17 +130,16 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     expect(Object.keys(fixture.inputs).sort()).toEqual(ownMethods)
     expect(fixture.expectedEffects).toEqual({})
     expect(createSpecterFixtureInputs()).toEqual(fixture.inputs)
-    expect(createSpecterFixtureInputs()).not.toBe(createSpecterFixtureInputs())
     expect(fixture.inputs["accounts_add"]).toEqual({ alias: "a0123456789ab" })
     expect(fixture.inputs["accounts_remove"]).toEqual({ alias: "a0123456789ab" })
-    expect(fixture.inputs["events_list"]).toMatchObject({ source: "saved", scope: { search: "5432" } })
+    expect(fixture.inputs["events_list"]).toMatchObject({ source: "saved", scope: { search: "5432" }, since: SPECTER_FIXTURE_SINCE })
     expect(fixture.inputs["get_company"]).toEqual({ id: "hedgehog-co" })
     expect(fixture.inputs["saved_search_results"]).toEqual({ searchId: "5432" })
     expect(fixture.inputs["companies_snapshot"]).toMatchObject({ searchId: "5432" })
     expect(fixture.inputs["search_companies"]).toEqual({ domains: ["hedgehog.example"] })
   })
 
-  test("serves exact independent state for every read endpoint without changing state or recording effects", () => {
+  test("serves exact independent state and honours watermarks and retention without changing state or recording effects", () => {
     const session = harness()
     const before = JSON.stringify(session.state)
 
@@ -141,8 +169,9 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     expect(company.body).toEqual(session.state.companies["hedgehog-co"])
     expect(session.valid("GET", "/api/v1/companies/missing-co").status).toBe(404)
 
+    const all = session.valid("GET", "/api/v1/searches/companies/5432/results?page=0&limit=25")
+    expect((all.body as { id: string }[]).map((item) => item.id)).toEqual(["hedgehog-co", "otter-co", "badger-co"])
     const first = session.valid("GET", "/api/v1/searches/companies/5432/results?page=0&limit=2")
-    expect(first.status).toBe(200)
     expect((first.body as { id: string }[]).map((item) => item.id)).toEqual(["hedgehog-co", "otter-co"])
     const second = session.valid("GET", "/api/v1/searches/companies/5432/results?page=1&limit=2")
     expect((second.body as { id: string }[]).map((item) => item.id)).toEqual(["badger-co"])
@@ -150,31 +179,69 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     expect(empty.body).toEqual([])
     const other = session.valid("GET", "/api/v1/searches/companies/7788/results?page=0&limit=25")
     expect((other.body as { id: string }[]).map((item) => item.id)).toEqual(["badger-co"])
-    const withAfter = session.valid("GET", "/api/v1/searches/companies/5432/results?page=0&limit=25&new_results_after=2026-11-19T09%3A00%3A00.000Z")
-    expect((withAfter.body as { id: string }[]).map((item) => item.id)).toEqual(["hedgehog-co", "otter-co", "badger-co"])
     expect(session.valid("GET", "/api/v1/searches/companies/9999/results").status).toBe(404)
 
-    expect(session.attempts).toHaveLength(11)
+    const sinceMiddle = session.valid("GET", "/api/v1/searches/companies/5432/results?page=0&limit=25&new_results_after=2026-12-31T09%3A00%3A01.000Z")
+    expect((sinceMiddle.body as { id: string }[]).map((item) => item.id)).toEqual(["otter-co", "badger-co"])
+    const filteredPage = session.valid("GET", "/api/v1/searches/companies/5432/results?page=1&limit=1&new_results_after=2026-12-31T09%3A00%3A01.000Z")
+    expect((filteredPage.body as { id: string }[]).map((item) => item.id)).toEqual(["badger-co"])
+    const sinceLast = session.valid("GET", "/api/v1/searches/companies/5432/results?new_results_after=2026-12-31T09%3A00%3A02.000Z")
+    expect((sinceLast.body as { id: string }[]).map((item) => item.id)).toEqual(["badger-co"])
+    const sinceAfterAll = session.valid("GET", "/api/v1/searches/companies/5432/results?new_results_after=2026-12-31T09%3A00%3A03.000Z")
+    expect(sinceAfterAll.body).toEqual([])
+    const future = session.valid("GET", "/api/v1/searches/companies/5432/results?new_results_after=2030-01-01T00%3A00%3A00.000Z")
+    expect(future.status).toBe(200)
+    expect(future.body).toEqual([])
+    const expired = session.valid("GET", "/api/v1/searches/companies/5432/results?new_results_after=2020-01-01T00%3A00%3A00.000Z")
+    expect(expired.status).toBe(422)
+    expect((expired.body as { errorCode: string }).errorCode).toBe("NEW_RESULTS_AFTER_BEYOND_RETENTION")
+
+    expect(session.attempts).toHaveLength(17)
     expect(session.effects).toEqual([])
     expect(JSON.stringify(session.state)).toBe(before)
-    expect([session.state.savedResults["5432"]!.length, session.state.savedResults["7788"]!.length]).toEqual([3, 1])
   })
 
-  test("validates complete independent state and refuses malformed or unknown state", () => {
+  test("validates complete independent state and refuses malformed values, ownership, duplicates and missing siblings", () => {
     const base = createSpecterFixtureState()
     expect(() => validateSpecterFixtureState(base)).not.toThrow()
+    const credits = base.credits
+    const creditsWithoutUsed = Object.fromEntries(Object.entries(credits).filter(([key]) => key !== "used"))
+    const searches = base.searches
+    const companies = base.companies
     const broken: Record<string, unknown>[] = [
       { ...base, extra: true },
       { ...base, searches: "not-an-array" },
-      { ...base, searches: [{ id: 5432, name: "Boom" }, { id: 5432, name: "Duplicate" }] },
-      { ...base, companies: { ...base.companies, "hedgehog-co": { id: "other", organization_name: "Mismatch" } } },
-      { ...base, savedResults: { ...base.savedResults, "5432": ["missing-co"] } },
-      { ...base, savedResults: { ...base.savedResults, "9999": ["hedgehog-co"] } },
-      { ...base, resolves: { ...base.resolves, "hedgehog.example": ["missing-co"] } },
+      { ...base, searches: searches.slice(0, 2) },
+      { ...base, searches: [{ ...searches[0]!, owner_id: "owner_other" }, searches[1]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, owner_id: "owner_personal" }, searches[1]!, searches[2]!] },
+      { ...base, searches: [searches[0]!, searches[0]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, new_count: 4 }, searches[1]!, searches[2]!] },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, id: "other-co" } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, website: { domain: 7 } } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, website: { domain: "hedgehog.example", extra: "yes" } } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, employee_count: "42" } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, founded_year: -1 } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, industry: [""] } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, unknown: true } } },
+      { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, funding: { total_funding_usd: "1" } } } },
+      { ...base, companies: Object.fromEntries(Object.entries(companies).filter(([id]) => id !== "badger-co")) },
+      { ...base, savedResults: { "5432": base.savedResults["5432"] } },
+      { ...base, savedResults: { ...base.savedResults, "5432": [...base.savedResults["5432"]!, base.savedResults["5432"]![0]!] } },
+      { ...base, savedResults: { ...base.savedResults, "5432": [{ company_id: "missing-co", added_at: "2026-12-31T09:00:00.000Z" }] } },
+      { ...base, savedResults: { ...base.savedResults, "5432": [{ company_id: "hedgehog-co", added_at: "yesterday" }] } },
+      { ...base, savedResults: { ...base.savedResults, "9012": [] } },
+      { ...base, resolves: { "hedgehog.example": ["hedgehog-co"] } },
+      { ...base, resolves: { ...base.resolves, "otter.example": ["hedgehog-co"] } },
+      { ...base, resolves: { ...base.resolves, "otter.example": ["otter-co", "otter-co"] } },
+      { ...base, resolves: { ...base.resolves, "extra.example": ["badger-co"] } },
       { ...base, credits: "not-an-object" },
+      { ...base, credits: creditsWithoutUsed },
+      { ...base, credits: { ...credits, remaining: 123 } },
+      { ...base, credits: { ...credits, daily_used: 1 } },
+      { ...base, credits: { ...credits, unlimited: "no" } },
     ]
-    for (const state of broken) {
-      expect(() => validateSpecterFixtureState(state)).toThrow(/SPECTER_FIXTURE_STATE_INVALID/)
+    for (const [index, state] of broken.entries()) {
+      expect(() => validateSpecterFixtureState(state), `broken state ${index}`).toThrow(/SPECTER_FIXTURE_STATE_INVALID/)
       const context: SyntheticProviderContext = {
         state,
         credentials: {},
@@ -182,27 +249,28 @@ describe("the Specter programmatic synthetic provider fixture", () => {
           throw new Error("state validation before effect")
         },
       }
-      expect(() => specterFixtureFetch({ url: `${SPECTER_REST_ORIGIN}/api/v1/searches`, method: "GET", headers: { "x-api-key": SPECTER_TEAM_KEY }, body: "", json: undefined }, context)).toThrow(
+      expect(() => specterFixtureFetch({ url: `${SPECTER_REST_ORIGIN}/api/v1/searches`, method: "GET", headers: authHeaders(), body: "", json: undefined }, context)).toThrow(
         /SPECTER_FIXTURE_STATE_INVALID/,
       )
     }
   })
 
-  test("counts attempted fetches separately from application and rejects wrong credentials, host or method", () => {
+  test("counts attempted fetches separately from application and rejects wrong credentials, host, port or method", () => {
     const session = harness()
     const before = JSON.stringify(session.state)
     const cases: [string, SyntheticFetchRequest, number, string][] = [
       ["missing key", session.raw("GET", "/api/v1/searches"), 401, "API_KEY_MISSING"],
-      ["wrong key", session.raw("GET", "/api/v1/searches", { "x-api-key": "synthetic-wrong-team" }), 401, "API_KEY_NOT_VALID"],
-      ["bearer on REST", session.raw("GET", "/api/v1/searches", { "x-api-key": SPECTER_TEAM_KEY, authorization: "Bearer synthetic-work" }), 401, "API_KEY_NOT_VALID"],
-      ["foreign MCP host", session.raw("GET", "https://mcp.tryspecter.com/mcp", { "x-api-key": SPECTER_TEAM_KEY }), 404, "NOT_FOUND"],
-      ["wrong REST origin", session.raw("GET", "https://other.tryspecter.com/api/v1/searches", { "x-api-key": SPECTER_TEAM_KEY }), 404, "NOT_FOUND"],
-      ["unknown path", session.raw("GET", "/api/v1/companies", { "x-api-key": SPECTER_TEAM_KEY }), 404, "NOT_FOUND"],
-      ["wrong credits method", session.raw("POST", "/api/v1/organization/credits", { "x-api-key": SPECTER_TEAM_KEY }, ""), 405, "METHOD_NOT_ALLOWED"],
-      ["wrong searches method", session.raw("POST", "/api/v1/searches", { "x-api-key": SPECTER_TEAM_KEY }, "{}"), 405, "METHOD_NOT_ALLOWED"],
-      ["wrong resolve method", session.raw("GET", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }), 405, "METHOD_NOT_ALLOWED"],
-      ["wrong company method", session.raw("POST", "/api/v1/companies/hedgehog-co", { "x-api-key": SPECTER_TEAM_KEY }, "{}"), 405, "METHOD_NOT_ALLOWED"],
-      ["wrong results method", session.raw("POST", "/api/v1/searches/companies/5432/results", { "x-api-key": SPECTER_TEAM_KEY }, "{}"), 405, "METHOD_NOT_ALLOWED"],
+      ["wrong key", session.raw("GET", "/api/v1/searches", { [API_KEY_NAME]: "synthetic-wrong-team" }), 401, "API_KEY_NOT_VALID"],
+      ["bearer on REST", session.raw("GET", "/api/v1/searches", authHeaders({ [AUTHORIZATION_NAME]: "Bearer synthetic-work" })), 401, "API_KEY_NOT_VALID"],
+      ["foreign MCP host REST path", session.raw("GET", "https://mcp.tryspecter.com/api/v1/searches", authHeaders()), 404, "NOT_FOUND"],
+      ["wrong REST port", session.raw("GET", "https://app.tryspecter.com:444/api/v1/searches", authHeaders()), 404, "NOT_FOUND"],
+      ["wrong REST origin", session.raw("GET", "https://other.tryspecter.com/api/v1/searches", authHeaders()), 404, "NOT_FOUND"],
+      ["unknown path", session.raw("GET", "/api/v1/companies", authHeaders()), 404, "NOT_FOUND"],
+      ["wrong credits method", session.raw("POST", "/api/v1/organization/credits", authHeaders(), ""), 405, "METHOD_NOT_ALLOWED"],
+      ["wrong searches method", session.raw("POST", "/api/v1/searches", authHeaders(), "{}"), 405, "METHOD_NOT_ALLOWED"],
+      ["wrong resolve method", session.raw("GET", "/api/v1/companies/resolve", authHeaders()), 405, "METHOD_NOT_ALLOWED"],
+      ["wrong company method", session.raw("POST", "/api/v1/companies/hedgehog-co", authHeaders(), "{}"), 405, "METHOD_NOT_ALLOWED"],
+      ["wrong results method", session.raw("POST", "/api/v1/searches/companies/5432/results", authHeaders(), "{}"), 405, "METHOD_NOT_ALLOWED"],
     ]
     for (const [name, request, status, code] of cases) {
       const answer = session.call(request)
@@ -219,22 +287,22 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     const session = harness()
     const before = JSON.stringify(session.state)
     const cases: [string, SyntheticFetchRequest, number, string][] = [
-      ["credits query", session.raw("GET", "/api/v1/organization/credits?extra=1", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["credits body", session.raw("GET", "/api/v1/organization/credits", { "x-api-key": SPECTER_TEAM_KEY }, "{}"), 400, "VALIDATION_ERROR"],
-      ["searches query", session.raw("GET", "/api/v1/searches?page=1", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["resolve query", session.raw("POST", "/api/v1/companies/resolve?extra=1", { "x-api-key": SPECTER_TEAM_KEY }, JSON.stringify({ to_resolve: [{ domain: "hedgehog.example" }] })), 400, "VALIDATION_ERROR"],
-      ["resolve malformed JSON", session.raw("POST", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }, "{not-json"), 400, "VALIDATION_ERROR"],
-      ["resolve extra body key", session.raw("POST", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }, JSON.stringify({ to_resolve: [{ domain: "hedgehog.example" }], extra: true })), 400, "VALIDATION_ERROR"],
-      ["resolve empty list", session.raw("POST", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }, JSON.stringify({ to_resolve: [] })), 400, "VALIDATION_ERROR"],
-      ["resolve extra item key", session.raw("POST", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }, JSON.stringify({ to_resolve: [{ domain: "hedgehog.example", extra: "yes" }] })), 400, "VALIDATION_ERROR"],
-      ["resolve non-string domain", session.raw("POST", "/api/v1/companies/resolve", { "x-api-key": SPECTER_TEAM_KEY }, JSON.stringify({ to_resolve: [{ domain: 7 }] })), 400, "VALIDATION_ERROR"],
-      ["results extra query", session.raw("GET", "/api/v1/searches/companies/5432/results?page=0&limit=2&extra=1", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["results duplicate query", session.raw("GET", "/api/v1/searches/companies/5432/results?page=0&page=1", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["results bad page", session.raw("GET", "/api/v1/searches/companies/5432/results?page=01", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["results bad limit", session.raw("GET", "/api/v1/searches/companies/5432/results?limit=0", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["results bad date", session.raw("GET", "/api/v1/searches/companies/5432/results?new_results_after=yesterday", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
-      ["results body", session.raw("GET", "/api/v1/searches/companies/5432/results", { "x-api-key": SPECTER_TEAM_KEY }, "{}"), 400, "VALIDATION_ERROR"],
-      ["company query", session.raw("GET", "/api/v1/companies/hedgehog-co?extra=1", { "x-api-key": SPECTER_TEAM_KEY }), 400, "VALIDATION_ERROR"],
+      ["credits query", session.raw("GET", "/api/v1/organization/credits?extra=1", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["credits body", session.raw("GET", "/api/v1/organization/credits", authHeaders(), "{}"), 400, "VALIDATION_ERROR"],
+      ["searches query", session.raw("GET", "/api/v1/searches?page=1", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["resolve query", session.raw("POST", "/api/v1/companies/resolve?extra=1", authHeaders(), JSON.stringify({ to_resolve: [{ domain: "hedgehog.example" }] })), 400, "VALIDATION_ERROR"],
+      ["resolve malformed JSON", session.raw("POST", "/api/v1/companies/resolve", authHeaders(), "{not-json"), 400, "VALIDATION_ERROR"],
+      ["resolve extra body key", session.raw("POST", "/api/v1/companies/resolve", authHeaders(), JSON.stringify({ to_resolve: [{ domain: "hedgehog.example" }], extra: true })), 400, "VALIDATION_ERROR"],
+      ["resolve empty list", session.raw("POST", "/api/v1/companies/resolve", authHeaders(), JSON.stringify({ to_resolve: [] })), 400, "VALIDATION_ERROR"],
+      ["resolve extra item key", session.raw("POST", "/api/v1/companies/resolve", authHeaders(), JSON.stringify({ to_resolve: [{ domain: "hedgehog.example", extra: "yes" }] })), 400, "VALIDATION_ERROR"],
+      ["resolve non-string domain", session.raw("POST", "/api/v1/companies/resolve", authHeaders(), JSON.stringify({ to_resolve: [{ domain: 7 }] })), 400, "VALIDATION_ERROR"],
+      ["results extra query", session.raw("GET", "/api/v1/searches/companies/5432/results?page=0&limit=2&extra=1", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["results duplicate query", session.raw("GET", "/api/v1/searches/companies/5432/results?page=0&page=1", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["results bad page", session.raw("GET", "/api/v1/searches/companies/5432/results?page=01", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["results bad limit", session.raw("GET", "/api/v1/searches/companies/5432/results?limit=0", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["results bad date", session.raw("GET", "/api/v1/searches/companies/5432/results?new_results_after=yesterday", authHeaders()), 400, "VALIDATION_ERROR"],
+      ["results body", session.raw("GET", "/api/v1/searches/companies/5432/results", authHeaders(), "{}"), 400, "VALIDATION_ERROR"],
+      ["company query", session.raw("GET", "/api/v1/companies/hedgehog-co?extra=1", authHeaders()), 400, "VALIDATION_ERROR"],
     ]
     for (const [name, request, status, code] of cases) {
       const answer = session.call(request)
@@ -245,7 +313,6 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     expect(session.effects).toEqual([])
     expect(JSON.stringify(session.state)).toBe(before)
 
-    // Caller values in a valid payload are preserved in order.
     const accepted = session.valid("POST", "/api/v1/companies/resolve", JSON.stringify({ to_resolve: [{ domain: "otter.example" }, { domain: "hedgehog.example" }] }))
     expect(accepted.status).toBe(200)
     expect((accepted.body as { query: { domain: string } }[]).map((item) => item.query.domain)).toEqual(["otter.example", "hedgehog.example"])

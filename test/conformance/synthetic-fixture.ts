@@ -18,19 +18,30 @@ const SPECTER_PLUGIN_NAME = "specter"
 export const SPECTER_REST_ORIGIN = "https://app.tryspecter.com"
 /** A clearly synthetic team key for the loopback host and adapter tests. */
 export const SPECTER_TEAM_KEY = "synthetic-specter-team-value"
-/** The fixed server time the fixture returns, matching the repository's recorded fixture clock. */
-export const SPECTER_SERVER_DATE = "Fri, 20 Nov 2026 09:00:00 GMT"
+/** The fixed server time the fixture returns. */
+export const SPECTER_SERVER_DATE = "Fri, 01 Jan 2027 09:00:00 GMT"
+/** The fixed fixture watermark used by the positive inputs and host proofs. */
+export const SPECTER_FIXTURE_SINCE = "2026-12-31T00:00:00.000Z"
 /** The two synthetic account aliases, each with a clearly synthetic bearer credential. */
-export const SPECTER_ACCOUNTS = [
-  { alias: "work", credential: "synthetic-specter-work" },
-  { alias: "personal", credential: "synthetic-specter-personal" },
-] as const
+export const SPECTER_ACCOUNTS: readonly Readonly<{ readonly alias: "work" | "personal"; readonly credential: string }>[] = Object.freeze([
+  Object.freeze({ alias: "work", credential: "synthetic-specter-work" }),
+  Object.freeze({ alias: "personal", credential: "synthetic-specter-personal" }),
+])
+
+const FIXTURE_NOW_MS = Date.parse(SPECTER_SERVER_DATE)
+const RETENTION_MS = 60 * 86_400_000
+
+/** One company entry saved in a saved company search. */
+interface SpecterSavedResult {
+  readonly company_id: string
+  readonly added_at: string
+}
 
 /** One independent mutable copy of the provider state. */
 export interface SpecterFixtureState {
   readonly searches: Record<string, unknown>[]
   readonly companies: Record<string, Record<string, unknown>>
-  readonly savedResults: Record<string, string[]>
+  readonly savedResults: Record<string, SpecterSavedResult[]>
   readonly resolves: Record<string, string[]>
   readonly credits: Record<string, unknown>
 }
@@ -78,8 +89,12 @@ const INITIAL_STATE: SpecterFixtureState = {
   ],
   companies: COMPANY_RECORDS,
   savedResults: {
-    "5432": ["hedgehog-co", "otter-co", "badger-co"],
-    "7788": ["badger-co"],
+    "5432": [
+      { company_id: "hedgehog-co", added_at: "2026-12-31T09:00:00.000Z" },
+      { company_id: "otter-co", added_at: "2026-12-31T09:00:01.000Z" },
+      { company_id: "badger-co", added_at: "2026-12-31T09:00:02.000Z" },
+    ],
+    "7788": [{ company_id: "badger-co", added_at: "2026-12-31T09:00:03.000Z" }],
   },
   resolves: {
     "hedgehog.example": ["hedgehog-co"],
@@ -101,7 +116,7 @@ export function createSpecterFixtureInputs(): Record<string, Record<string, unkn
     accounts_add: { alias: "a0123456789ab" },
     accounts_remove: { alias: "a0123456789ab" },
     probe: { source: "saved" },
-    events_list: { source: "saved", scope: { search: "5432" }, since: "2020-01-01T00:00:00.000Z", limit: 100 },
+    events_list: { source: "saved", scope: { search: "5432" }, since: SPECTER_FIXTURE_SINCE, limit: 100 },
     search_companies: { domains: ["hedgehog.example"] },
     get_company: { id: "hedgehog-co" },
     list_saved_searches: {},
@@ -125,45 +140,174 @@ function invalidState(what: string): never {
   throw new Error(`SPECTER_FIXTURE_STATE_INVALID: ${what}`)
 }
 
-/** Validate the complete independent fixture state, refusing unknown keys and broken references. */
+const exactKeys = (value: Record<string, unknown>, keys: readonly string[], where: string): void => {
+  if (Object.keys(value).sort().join(",") !== [...keys].sort().join(",")) invalidState(`${where} does not carry exactly ${keys.join(", ")}`)
+}
+
+const nonEmptyText = (value: unknown): value is string => typeof value === "string" && value.trim() !== ""
+const safeNonNegative = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+const isRfc3339 = (value: string): boolean => RFC3339.test(value) && !Number.isNaN(Date.parse(value))
+
+const EXPECTED_SEARCH_OWNERS: ReadonlyMap<string, string> = new Map([
+  ["5432", "owner_work"],
+  ["7788", "owner_personal"],
+  ["9012", "owner_work"],
+])
+const REQUIRED_COMPANIES = ["hedgehog-co", "otter-co", "badger-co"] as const
+
+const COMPANY_KEYS = new Set([
+  "id",
+  "organization_name",
+  "website",
+  "hq",
+  "employee_count",
+  "employee_count_range",
+  "founded_year",
+  "industry",
+  "growth_stage",
+  "description",
+  "funding",
+  "last_updated",
+])
+
+function validateCompany(id: string, company: unknown): void {
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) invalidState(`company id ${JSON.stringify(id)} is not canonical`)
+  if (!plain(company)) invalidState(`company ${id} is not an object`)
+  for (const key of Object.keys(company)) if (!COMPANY_KEYS.has(key)) invalidState(`company ${id} has unknown field ${key}`)
+  if (company["id"] !== id) invalidState(`company ${id} substitutes another id`)
+  if (!nonEmptyText(company["organization_name"])) invalidState(`company ${id} has no organization_name`)
+  if (company["website"] !== undefined) {
+    if (!plain(company["website"])) invalidState(`company ${id} website is malformed`)
+    for (const key of Object.keys(company["website"])) if (key !== "domain" && key !== "url") invalidState(`company ${id} website has unknown field ${key}`)
+    const domain = company["website"]["domain"]
+    const url = company["website"]["url"]
+    if (domain !== undefined && !nonEmptyText(domain)) invalidState(`company ${id} website domain is malformed`)
+    if (url !== undefined && !nonEmptyText(url)) invalidState(`company ${id} website url is malformed`)
+    if (domain !== undefined && !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
+      invalidState(`company ${id} website domain is not canonical`)
+    }
+    if (url !== undefined && !/^https:\/\//.test(url)) invalidState(`company ${id} website url is malformed`)
+  }
+  if (company["hq"] !== undefined) {
+    if (!plain(company["hq"])) invalidState(`company ${id} hq is malformed`)
+    for (const key of Object.keys(company["hq"])) if (key !== "city" && key !== "country") invalidState(`company ${id} hq has unknown field ${key}`)
+    for (const key of ["city", "country"]) {
+      const value = company["hq"][key]
+      if (value !== undefined && !nonEmptyText(value)) invalidState(`company ${id} hq ${key} is malformed`)
+    }
+  }
+  if (company["employee_count"] !== undefined && !safeNonNegative(company["employee_count"])) invalidState(`company ${id} employee_count is malformed`)
+  if (company["employee_count_range"] !== undefined && !nonEmptyText(company["employee_count_range"])) invalidState(`company ${id} employee_count_range is malformed`)
+  if (company["founded_year"] !== undefined && !(typeof company["founded_year"] === "number" && Number.isSafeInteger(company["founded_year"]) && company["founded_year"] > 0)) {
+    invalidState(`company ${id} founded_year is malformed`)
+  }
+  if (company["industry"] !== undefined) {
+    const industry = company["industry"]
+    if (!(nonEmptyText(industry) || (Array.isArray(industry) && industry.length > 0 && industry.every(nonEmptyText)))) {
+      invalidState(`company ${id} industry is malformed`)
+    }
+  }
+  if (company["growth_stage"] !== undefined && !nonEmptyText(company["growth_stage"])) invalidState(`company ${id} growth_stage is malformed`)
+  if (company["description"] !== undefined && !nonEmptyText(company["description"])) invalidState(`company ${id} description is malformed`)
+  if (company["funding"] !== undefined) {
+    if (!plain(company["funding"])) invalidState(`company ${id} funding is malformed`)
+    for (const key of Object.keys(company["funding"])) {
+      if (key !== "total_funding_usd" && key !== "last_funding_type") invalidState(`company ${id} funding has unknown field ${key}`)
+    }
+    const total = company["funding"]["total_funding_usd"]
+    const type = company["funding"]["last_funding_type"]
+    if (total !== undefined && !(typeof total === "number" && Number.isFinite(total) && total >= 0)) invalidState(`company ${id} funding total is malformed`)
+    if (type !== undefined && !nonEmptyText(type)) invalidState(`company ${id} funding type is malformed`)
+  }
+  if (company["last_updated"] !== undefined && !(nonEmptyText(company["last_updated"]) && /^\d{4}-\d{2}-\d{2}$/.test(company["last_updated"]))) {
+    invalidState(`company ${id} last_updated is malformed`)
+  }
+}
+
+/** Validate the complete independent fixture state, refusing unknown keys, malformed values and broken references. */
 export function validateSpecterFixtureState(state: unknown): asserts state is SpecterFixtureState {
   if (!plain(state)) invalidState("the state is not an object")
-  const keys = Object.keys(state).sort()
-  if (keys.join(",") !== ["searches", "companies", "savedResults", "resolves", "credits"].sort().join(",")) {
-    invalidState("the state keys are not the fixture's five independent state keys")
-  }
+  exactKeys(state, ["searches", "companies", "savedResults", "resolves", "credits"], "the state")
   if (!Array.isArray(state["searches"])) invalidState("searches is not an array")
-  const searchIds = new Set<string>()
+  if (state["searches"].length !== EXPECTED_SEARCH_OWNERS.size) invalidState("searches does not carry every sibling search")
+  const seenSearches = new Set<string>()
   for (const [index, search] of state["searches"].entries()) {
-    if (!plain(search) || typeof search["id"] !== "number" || !Number.isSafeInteger(search["id"]) || search["id"] < 0) {
-      invalidState(`searches[${index}] has no canonical id`)
-    }
-    if (typeof search["name"] !== "string" || search["name"] === "") invalidState(`searches[${index}] has no name`)
-    if (searchIds.has(String(search["id"]))) invalidState(`searches repeats id ${search["id"]}`)
-    searchIds.add(String(search["id"]))
+    if (!plain(search)) invalidState(`searches[${index}] is not an object`)
+    exactKeys(search, ["id", "name", "product_type", "query_id", "new_count", "full_count", "owner_id", "is_global"], `searches[${index}]`)
+    if (!(typeof search["id"] === "number" && Number.isSafeInteger(search["id"]) && search["id"] >= 0)) invalidState(`searches[${index}] has no canonical id`)
+    const id = String(search["id"])
+    const expectedOwner = EXPECTED_SEARCH_OWNERS.get(id)
+    if (expectedOwner === undefined || seenSearches.has(id)) invalidState(`searches[${index}] names an unexpected or repeated id ${search["id"]}`)
+    seenSearches.add(id)
+    if (search["owner_id"] !== expectedOwner) invalidState(`search ${id} substitutes ownership`)
+    if (!nonEmptyText(search["name"])) invalidState(`search ${id} has no name`)
+    if (search["product_type"] !== "company" && search["product_type"] !== "person") invalidState(`search ${id} has an unknown product_type`)
+    if (!nonEmptyText(search["query_id"])) invalidState(`search ${id} has no query_id`)
+    if (!safeNonNegative(search["new_count"]) || !safeNonNegative(search["full_count"])) invalidState(`search ${id} has malformed counts`)
+    if ((search["new_count"] as number) > (search["full_count"] as number)) invalidState(`search ${id} reports more new results than total`)
+    if (typeof search["is_global"] !== "boolean") invalidState(`search ${id} has a malformed is_global`)
   }
+
   if (!plain(state["companies"])) invalidState("companies is not an object")
   const companyIds = new Set(Object.keys(state["companies"]))
+  for (const id of REQUIRED_COMPANIES) if (!companyIds.has(id)) invalidState(`companies is missing sibling ${id}`)
+  const websiteDomains = new Map<string, string[]>()
   for (const [id, company] of Object.entries(state["companies"])) {
-    if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) invalidState(`company id ${JSON.stringify(id)} is not canonical`)
-    if (!plain(company) || company["id"] !== id || typeof company["organization_name"] !== "string") {
-      invalidState(`company ${id} is malformed`)
-    }
+    validateCompany(id, company)
+    const record = company as Record<string, unknown>
+    const website = plain(record["website"]) ? record["website"] : undefined
+    const domain = website?.["domain"]
+    if (typeof domain === "string") websiteDomains.set(domain, [...(websiteDomains.get(domain) ?? []), id])
   }
+
   if (!plain(state["savedResults"])) invalidState("savedResults is not an object")
-  for (const [searchId, ids] of Object.entries(state["savedResults"])) {
-    if (!searchIds.has(searchId)) invalidState(`savedResults names unknown search ${searchId}`)
-    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !companyIds.has(id))) {
-      invalidState(`savedResults.${searchId} names an unknown company`)
+  const companySearchIds = state["searches"]
+    .filter((search) => search["product_type"] === "company")
+    .map((search) => String(search["id"]))
+    .sort()
+  if (Object.keys(state["savedResults"]).sort().join(",") !== companySearchIds.join(",")) {
+    invalidState("savedResults does not carry exactly every sibling company search")
+  }
+  for (const [searchId, entries] of Object.entries(state["savedResults"])) {
+    if (!Array.isArray(entries)) invalidState(`savedResults.${searchId} is not an array`)
+    const seenCompanies = new Set<string>()
+    for (const [index, entry] of entries.entries()) {
+      if (!plain(entry)) invalidState(`savedResults.${searchId}[${index}] is not an object`)
+      exactKeys(entry, ["company_id", "added_at"], `savedResults.${searchId}[${index}]`)
+      if (typeof entry["company_id"] !== "string" || !companyIds.has(entry["company_id"])) invalidState(`savedResults.${searchId}[${index}] names an unknown company`)
+      if (seenCompanies.has(entry["company_id"])) invalidState(`savedResults.${searchId} repeats company ${entry["company_id"]}`)
+      seenCompanies.add(entry["company_id"])
+      if (typeof entry["added_at"] !== "string" || !isRfc3339(entry["added_at"])) invalidState(`savedResults.${searchId}[${index}] has a malformed added_at`)
     }
   }
+
   if (!plain(state["resolves"])) invalidState("resolves is not an object")
+  const expectedDomains = [...websiteDomains.keys()].sort()
+  if (Object.keys(state["resolves"]).sort().join(",") !== expectedDomains.join(",")) invalidState("resolves does not carry exactly every company website domain")
   for (const [domain, ids] of Object.entries(state["resolves"])) {
-    if (domain === "" || !Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !companyIds.has(id))) {
-      invalidState(`resolves.${domain} names an unknown company`)
-    }
+    if (!nonEmptyText(domain) || !Array.isArray(ids) || ids.length === 0) invalidState(`resolves.${domain} is malformed`)
+    if (new Set(ids).size !== ids.length) invalidState(`resolves.${domain} repeats a company`)
+    for (const id of ids) if (typeof id !== "string" || !companyIds.has(id)) invalidState(`resolves.${domain} names an unknown company`)
+    for (const id of websiteDomains.get(domain) ?? []) if (!ids.includes(id)) invalidState(`resolves.${domain} is missing sibling ${id}`)
+    for (const id of ids) if (!(websiteDomains.get(domain) ?? []).includes(id)) invalidState(`resolves.${domain} substitutes company ${id}`)
   }
+
   if (!plain(state["credits"])) invalidState("credits is not an object")
+  exactKeys(state["credits"], ["credit_limit", "used", "remaining", "unlimited", "daily_cap", "daily_used", "daily_remaining"], "credits")
+  for (const key of ["credit_limit", "used", "remaining", "daily_cap", "daily_used", "daily_remaining"]) {
+    if (!safeNonNegative(state["credits"][key])) invalidState(`credits.${key} is malformed`)
+  }
+  if (typeof state["credits"]["unlimited"] !== "boolean") invalidState("credits.unlimited is malformed")
+  if ((state["credits"]["used"] as number) > (state["credits"]["credit_limit"] as number) && state["credits"]["unlimited"] !== true) {
+    invalidState("credits.used exceeds credit_limit")
+  }
+  if (state["credits"]["unlimited"] !== true && state["credits"]["remaining"] !== Math.max(0, (state["credits"]["credit_limit"] as number) - (state["credits"]["used"] as number))) {
+    invalidState("credits.remaining disagrees with credit_limit and used")
+  }
+  if ((state["credits"]["daily_used"] as number) > (state["credits"]["daily_cap"] as number)) invalidState("credits.daily_used exceeds daily_cap")
+  const expectedDailyRemaining = (state["credits"]["daily_cap"] as number) === 0 ? 0 : (state["credits"]["daily_cap"] as number) - (state["credits"]["daily_used"] as number)
+  if (state["credits"]["daily_remaining"] !== expectedDailyRemaining) invalidState("credits.daily_remaining disagrees with daily_cap and daily_used")
 }
 
 const response = (status: number, body: unknown, headers: Record<string, string> = {}): SyntheticFetchResponse => ({
@@ -194,9 +338,6 @@ function readQuery(url: URL, allowed: readonly string[]): { readonly ok: true; r
   return { ok: true, query: url.searchParams }
 }
 
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
-const isRfc3339 = (value: string): boolean => RFC3339.test(value) && !Number.isNaN(Date.parse(value))
-
 function queryInteger(query: URLSearchParams, key: string, fallback: number, minimum: number, maximum: number): number | undefined {
   const raw = query.get(key)
   if (raw === null) return fallback
@@ -219,13 +360,7 @@ const matchOf = (state: SpecterFixtureState, id: string, domain: string | undefi
   }
 }
 
-/**
- * The fixture's provider adapter. It validates the independent state and the exact host, credential, method, path,
- * query, body and payload, returns only records drawn from state, and never mutates state or records an effect.
- */
-export function specterFixtureFetch(request: SyntheticFetchRequest, context: SyntheticProviderContext): SyntheticFetchResponse {
-  validateSpecterFixtureState(context.state)
-  const state = context.state
+function handleSpecterFixtureFetch(request: SyntheticFetchRequest, state: SpecterFixtureState): SyntheticFetchResponse {
   let url: URL
   try {
     url = new URL(request.url)
@@ -295,12 +430,19 @@ export function specterFixtureFetch(request: SyntheticFetchRequest, context: Syn
     const limit = queryInteger(allowed.query, "limit", 25, 1, 5000)
     if (page === undefined || limit === undefined) return error(400, "VALIDATION_ERROR", "page or limit is out of range")
     const after = allowed.query.get("new_results_after")
-    if (after !== null && !isRfc3339(after)) return error(400, "VALIDATION_ERROR", "new_results_after is not an RFC 3339 date-time")
-    const ids = state.savedResults[searchId]!
-    const slice = ids.slice(page * limit, page * limit + limit)
+    let afterMs: number | undefined
+    if (after !== null) {
+      if (!isRfc3339(after)) return error(400, "VALIDATION_ERROR", "new_results_after is not an RFC 3339 date-time")
+      afterMs = Date.parse(after)
+      if (afterMs < FIXTURE_NOW_MS - RETENTION_MS) {
+        return error(422, "NEW_RESULTS_AFTER_BEYOND_RETENTION", "new_results_after is older than Specter's 60 day retention")
+      }
+    }
+    const entries = afterMs === undefined ? state.savedResults[searchId]! : state.savedResults[searchId]!.filter((entry) => Date.parse(entry.added_at) >= afterMs!)
+    const slice = entries.slice(page * limit, page * limit + limit)
     return response(
       200,
-      slice.map((id) => structuredClone(state.companies[id]!)),
+      slice.map((entry) => structuredClone(state.companies[entry.company_id]!)),
     )
   }
 
@@ -317,6 +459,20 @@ export function specterFixtureFetch(request: SyntheticFetchRequest, context: Syn
 }
 
 /**
+ * The fixture's provider adapter. It validates the independent state before and after the read, rejects the exact
+ * host, credential, method, path, query, body and payload, returns only records drawn from state, and never mutates
+ * state or records an effect.
+ */
+export function specterFixtureFetch(request: SyntheticFetchRequest, context: SyntheticProviderContext): SyntheticFetchResponse {
+  validateSpecterFixtureState(context.state)
+  const before = JSON.stringify(context.state)
+  const answer = handleSpecterFixtureFetch(request, context.state)
+  if (JSON.stringify(context.state) !== before) throw new Error("SPECTER_FIXTURE_STATE_MUTATED: the provider read changed state")
+  validateSpecterFixtureState(context.state)
+  return answer
+}
+
+/**
  * Build the trusted programmatic fixture through the supplied public factory. A caller that passes its own same-version
  * factory shares that factory's trust identity with runConformance; the default uses the pinned dependency's public
  * factory. Newer-kit `options` and `mcpStatus` are included only when explicitly supplied.
@@ -327,7 +483,7 @@ export function createFixture(
 ): SyntheticProviderFixture {
   const spec: Record<string, unknown> = {
     plugin: SPECTER_PLUGIN_NAME,
-    accounts: SPECTER_ACCOUNTS.map((account) => ({ ...account, profile: {} })),
+    accounts: SPECTER_ACCOUNTS.map((account) => ({ alias: account.alias, credential: account.credential, profile: {} })),
     state: createSpecterFixtureState(),
     inputs: createSpecterFixtureInputs(),
     expectedEffects: {},

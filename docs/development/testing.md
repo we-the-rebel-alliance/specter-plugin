@@ -28,8 +28,8 @@ npm run check
 | Suite | Proves |
 | --- | --- |
 | `test/unit` | each handler's schema and refusal, tool description limits, the metered source without units, unknown-price and over-bound usage checks, paid pre-dispatch refusals with zero provider requests, the provider's records and views, the cursor and its gap, the request's redirects, body-stream uncertainty and retries, the options, the skills loader, the accounts, and the dead-surface and error-page guards. |
-| `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`, and the programmatic fixture's trust identity, two aliases, exact positive inputs, independent state validation, read endpoint answers, rejected calls and counted attempts in `synthetic-fixture.test.ts`. |
-| `test/host` | the bundle's id, namespace, tools, RPC, status, access rules, route fixture, account boundaries, unknown vendor MCP tool refusal and declined asks with zero provider calls, paid-read result checks against the synthetic fixture, cursor continuation across overlapping pages and a host restart under the selected account, the fixture-backed packed entry with permitted, once-approved and refused calls for all four ask reads, nonempty cursor continuation across restart with wrong owner, alias and scope rejection, real host-local dynamic account effects, counted unsuccessful fetches and separate access, alias and permission refusals, presentation and skills in the real 2.6.7 host. |
+| `test/conformance` | the real handlers over an invented Specter for `work` and `personal`, recorded into `fixtures/conformance.json`, and the programmatic fixture's trust identity, immutable accounts, two aliases, exact positive inputs, strict independent state validation, read endpoint answers with watermark filtering and retention, rejected calls and counted attempts in `synthetic-fixture.test.ts`. |
+| `test/host` | the bundle's id, namespace, tools, RPC, status, access rules, route fixture, original URL and failed-attempt preservation, account boundaries, unknown vendor MCP tool refusal and declined asks with zero provider calls, complete paid-read results and ordered exact provider arguments, fresh permission identities and no dispatch before approval, cursor continuation across overlapping pages and restarts with exact empty and new final-cursor continuations plus wrong owner, alias and scope rejection, real host-local dynamic account effects and durable refusal across restarts with siblings intact, counted unsuccessful fetches, separate access, alias and permission refusals, presentation and skills in the real 2.6.7 host. |
 | `test/pack` | the tarball's files, and that its entry loads. |
 
 ## Fixtures
@@ -50,8 +50,13 @@ them through the optional controls. The fixture declares the two synthetic alias
 inputs for every own method, independent provider state for searches, companies, saved results, domain resolution and
 credits, and the Specter REST adapter. The plugin writes nothing to Specter and declares no mock MCP or provider
 mutations, so `expectedEffects` stays empty; dynamic account slots are real host-local effects and not provider writes.
-The adapter validates state, host, credential, method, path, query, body and payload, preserves caller values, counts
-failed attempts separately from application, and never mutates state or records an effect.
+The account template is deeply frozen and every provider state copy is independent. The adapter validates complete
+state before and after every read, including credits, company fields, search ownership, duplicate results, sibling
+searches, companies, resolutions and saved results, and honours `new_results_after` retention and filtering. It also
+validates host, credential, method, path, query, body and payload, preserves caller values, counts failed attempts
+separately from application, and never mutates state or records an effect. The loopback face preserves the original
+full URL for every attempt, including wrong hosts, wrong ports, failed credentials and unknown paths, and keeps host
+MCP protocol setup separate from fixture REST attempts.
 
 The fixture tests cover adapter responses and rejections directly. The host tests add `fixture-backed host:` cases in
 `test/host/plugin.test.ts` through the built entry whose bytes are checked against a fresh local pack. These tests are

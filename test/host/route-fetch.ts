@@ -40,8 +40,13 @@ export function routeFetch(): FetchRouter {
       ;(router.retired.has(url.origin) ? router.stale : router.blocked).push(`${url.origin}${url.pathname}`)
       throw new Error(`EXTERNAL_FETCH_BLOCKED: the host test does not allow requests to ${url.origin}`)
     }
-    // No second hop: a redirect would leave the routed origin.
-    return original(new Request(destination, request), { redirect: "error" })
+    // Keep the destination's original host, port, path and query for the loopback face, while preserving the body and
+    // every request header. No second hop: a redirect would leave the routed origin.
+    const headers = new Headers(request.headers)
+    headers.set("x-fixture-original-url", url.href)
+    const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.clone().arrayBuffer()
+    const forwarded = new Request(destination, { method: request.method, headers, body, redirect: "error", signal: request.signal })
+    return original(forwarded, { redirect: "error" })
   }
   globalThis.fetch = Object.assign(routed, { preconnect: () => undefined }) as typeof fetch
   return router
