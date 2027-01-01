@@ -11,6 +11,7 @@ import {
   type SyntheticProviderFixture,
   type SyntheticProviderFixtureSpec,
 } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import { isDeepStrictEqual } from "node:util"
 
 /** The plugin's manifest name. */
 const SPECTER_PLUGIN_NAME = "specter"
@@ -149,10 +150,24 @@ const safeNonNegative = (value: unknown): value is number => typeof value === "n
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 const isRfc3339 = (value: string): boolean => RFC3339.test(value) && !Number.isNaN(Date.parse(value))
 
-const EXPECTED_SEARCH_OWNERS: ReadonlyMap<string, string> = new Map([
-  ["5432", "owner_work"],
-  ["7788", "owner_personal"],
-  ["9012", "owner_work"],
+const EXPECTED_SEARCHES: ReadonlyMap<
+  string,
+  Readonly<{ readonly name: string; readonly product_type: "company" | "person"; readonly query_id: string; readonly owner_id: string; readonly is_global: boolean; readonly counts?: { readonly new_count: number; readonly full_count: number } }>
+> = new Map([
+  ["5432", { name: "Bristol software", product_type: "company", query_id: "q_company_1", owner_id: "owner_work", is_global: false }],
+  ["7788", { name: "Nordic design", product_type: "company", query_id: "q_company_2", owner_id: "owner_personal", is_global: false }],
+  ["9012", { name: "Talent", product_type: "person", query_id: "q_person_1", owner_id: "owner_work", is_global: false, counts: { new_count: 0, full_count: 4 } }],
+])
+const EXPECTED_COMPANY_RESULTS: ReadonlyMap<string, readonly SpecterSavedResult[]> = new Map([
+  [
+    "5432",
+    [
+      { company_id: "hedgehog-co", added_at: "2026-12-31T09:00:00.000Z" },
+      { company_id: "otter-co", added_at: "2026-12-31T09:00:01.000Z" },
+      { company_id: "badger-co", added_at: "2026-12-31T09:00:02.000Z" },
+    ],
+  ],
+  ["7788", [{ company_id: "badger-co", added_at: "2026-12-31T09:00:03.000Z" }]],
 ])
 const REQUIRED_COMPANIES = ["hedgehog-co", "otter-co", "badger-co"] as const
 
@@ -230,23 +245,26 @@ export function validateSpecterFixtureState(state: unknown): asserts state is Sp
   if (!plain(state)) invalidState("the state is not an object")
   exactKeys(state, ["searches", "companies", "savedResults", "resolves", "credits"], "the state")
   if (!Array.isArray(state["searches"])) invalidState("searches is not an array")
-  if (state["searches"].length !== EXPECTED_SEARCH_OWNERS.size) invalidState("searches does not carry every sibling search")
+  if (state["searches"].length !== EXPECTED_SEARCHES.size) invalidState("searches does not carry every sibling search")
   const seenSearches = new Set<string>()
   for (const [index, search] of state["searches"].entries()) {
     if (!plain(search)) invalidState(`searches[${index}] is not an object`)
     exactKeys(search, ["id", "name", "product_type", "query_id", "new_count", "full_count", "owner_id", "is_global"], `searches[${index}]`)
     if (!(typeof search["id"] === "number" && Number.isSafeInteger(search["id"]) && search["id"] >= 0)) invalidState(`searches[${index}] has no canonical id`)
     const id = String(search["id"])
-    const expectedOwner = EXPECTED_SEARCH_OWNERS.get(id)
-    if (expectedOwner === undefined || seenSearches.has(id)) invalidState(`searches[${index}] names an unexpected or repeated id ${search["id"]}`)
+    const expectedSearch = EXPECTED_SEARCHES.get(id)
+    if (expectedSearch === undefined || seenSearches.has(id)) invalidState(`searches[${index}] names an unexpected or repeated id ${search["id"]}`)
     seenSearches.add(id)
-    if (search["owner_id"] !== expectedOwner) invalidState(`search ${id} substitutes ownership`)
-    if (!nonEmptyText(search["name"])) invalidState(`search ${id} has no name`)
-    if (search["product_type"] !== "company" && search["product_type"] !== "person") invalidState(`search ${id} has an unknown product_type`)
-    if (!nonEmptyText(search["query_id"])) invalidState(`search ${id} has no query_id`)
+    if (search["owner_id"] !== expectedSearch.owner_id) invalidState(`search ${id} substitutes ownership`)
+    if (search["name"] !== expectedSearch.name) invalidState(`search ${id} substitutes name`)
+    if (search["product_type"] !== expectedSearch.product_type) invalidState(`search ${id} substitutes product_type`)
+    if (search["query_id"] !== expectedSearch.query_id) invalidState(`search ${id} substitutes query_id`)
     if (!safeNonNegative(search["new_count"]) || !safeNonNegative(search["full_count"])) invalidState(`search ${id} has malformed counts`)
     if ((search["new_count"] as number) > (search["full_count"] as number)) invalidState(`search ${id} reports more new results than total`)
-    if (typeof search["is_global"] !== "boolean") invalidState(`search ${id} has a malformed is_global`)
+    if (expectedSearch.counts !== undefined && (search["new_count"] !== expectedSearch.counts.new_count || search["full_count"] !== expectedSearch.counts.full_count)) {
+      invalidState(`search ${id} substitutes fixed totals`)
+    }
+    if (search["is_global"] !== expectedSearch.is_global) invalidState(`search ${id} substitutes is_global`)
   }
 
   if (!plain(state["companies"])) invalidState("companies is not an object")
@@ -269,6 +287,7 @@ export function validateSpecterFixtureState(state: unknown): asserts state is Sp
   if (Object.keys(state["savedResults"]).sort().join(",") !== companySearchIds.join(",")) {
     invalidState("savedResults does not carry exactly every sibling company search")
   }
+  const searchById = new Map(state["searches"].map((search) => [String(search["id"]), search]))
   for (const [searchId, entries] of Object.entries(state["savedResults"])) {
     if (!Array.isArray(entries)) invalidState(`savedResults.${searchId} is not an array`)
     const seenCompanies = new Set<string>()
@@ -279,6 +298,16 @@ export function validateSpecterFixtureState(state: unknown): asserts state is Sp
       if (seenCompanies.has(entry["company_id"])) invalidState(`savedResults.${searchId} repeats company ${entry["company_id"]}`)
       seenCompanies.add(entry["company_id"])
       if (typeof entry["added_at"] !== "string" || !isRfc3339(entry["added_at"])) invalidState(`savedResults.${searchId}[${index}] has a malformed added_at`)
+    }
+    const expected = EXPECTED_COMPANY_RESULTS.get(searchId)
+    if (expected === undefined || entries.length < expected.length) invalidState(`savedResults.${searchId} is missing existing rows`)
+    for (const [index, base] of expected.entries()) {
+      if (!isDeepStrictEqual(entries[index], base)) invalidState(`savedResults.${searchId} substitutes sibling row ${index}`)
+    }
+    const search = searchById.get(searchId)
+    if (search === undefined) invalidState(`savedResults.${searchId} names an unknown search`)
+    if (search["full_count"] !== entries.length || search["new_count"] !== entries.length) {
+      invalidState(`search ${searchId} totals disagree with its complete result rows`)
     }
   }
 
@@ -491,5 +520,51 @@ export function createFixture(
   }
   if (controls.options !== undefined) spec["options"] = structuredClone(controls.options)
   if (controls.mcpStatus !== undefined) spec["mcpStatus"] = structuredClone(controls.mcpStatus)
-  return factory(spec as unknown as SyntheticProviderFixtureSpec)
+  if (typeof spec["fetch"] !== "function") throw new Error("SPECTER_FIXTURE_INVALID: the fixture has no provider fetch callback")
+  const expected = structuredClone({
+    plugin: spec["plugin"],
+    accounts: spec["accounts"],
+    state: spec["state"],
+    inputs: spec["inputs"],
+    expectedEffects: spec["expectedEffects"],
+    ...(spec["options"] === undefined ? {} : { options: spec["options"] }),
+    ...(spec["mcpStatus"] === undefined ? {} : { mcpStatus: spec["mcpStatus"] }),
+  })
+  const expectedKeys = [
+    "accounts",
+    "expectedEffects",
+    "fetch",
+    "inputs",
+    "plugin",
+    "state",
+    ...(expected["options"] === undefined ? [] : ["options"]),
+    ...(expected["mcpStatus"] === undefined ? [] : ["mcpStatus"]),
+  ].sort()
+  const fixture = factory(spec as unknown as SyntheticProviderFixtureSpec)
+  if (
+    Object.keys(spec).sort().join(",") !== expectedKeys.join(",") ||
+    spec["fetch"] !== specterFixtureFetch ||
+    !isDeepStrictEqual(spec["plugin"], expected["plugin"]) ||
+    !isDeepStrictEqual(spec["accounts"], expected["accounts"]) ||
+    !isDeepStrictEqual(spec["state"], expected["state"]) ||
+    !isDeepStrictEqual(spec["inputs"], expected["inputs"]) ||
+    !isDeepStrictEqual(spec["expectedEffects"], expected["expectedEffects"]) ||
+    !isDeepStrictEqual(spec["options"], expected["options"]) ||
+    !isDeepStrictEqual(spec["mcpStatus"], expected["mcpStatus"])
+  ) {
+    throw new Error("SPECTER_FIXTURE_INVALID: the factory altered the fixture callbacks or data passed to it")
+  }
+  if (
+    !plain(fixture) ||
+    Object.keys(fixture).sort().join(",") !== "accounts,expectedEffects,inputs,kind,plugin,state" ||
+    fixture.kind !== "synthetic-provider-fixture" ||
+    fixture.plugin !== expected["plugin"] ||
+    !isDeepStrictEqual(fixture.accounts, expected["accounts"]) ||
+    !isDeepStrictEqual(fixture.state, expected["state"]) ||
+    !isDeepStrictEqual(fixture.inputs, expected["inputs"]) ||
+    !isDeepStrictEqual(fixture.expectedEffects, expected["expectedEffects"])
+  ) {
+    throw new Error("SPECTER_FIXTURE_INVALID: the factory returned a substituted plugin, accounts, state, inputs or expected effects")
+  }
+  return fixture
 }

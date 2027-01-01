@@ -1,4 +1,9 @@
 import { isTrustedSyntheticFixture, syntheticProviderFixture, type SyntheticFetchRequest, type SyntheticProviderContext } from "@we-the-rebel-alliance/plugin-contract/conformance"
+import { cpSync, mkdtempSync, rmSync } from "node:fs"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { describe, expect, test } from "vitest"
 import { manifest } from "../../src/manifest.js"
 import {
@@ -28,6 +33,25 @@ interface Attempt {
 
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return { [API_KEY_NAME]: SPECTER_TEAM_KEY, ...extra }
+}
+
+function deepFreeze(value: unknown): void {
+  if (typeof value !== "object" || value === null) return
+  for (const child of Object.values(value)) deepFreeze(child)
+  Object.freeze(value)
+}
+
+async function loadSeparateConformance(): Promise<typeof import("@we-the-rebel-alliance/plugin-contract/conformance")> {
+  const require = createRequire(import.meta.url)
+  const packageRoot = dirname(require.resolve("@we-the-rebel-alliance/plugin-contract/package.json"))
+  const copy = mkdtempSync(join(tmpdir(), "specter-separate-conformance-"))
+  try {
+    cpSync(join(packageRoot, "package.json"), join(copy, "package.json"))
+    cpSync(join(packageRoot, "dist"), join(copy, "dist"), { recursive: true })
+    return (await import(/* @vite-ignore */ pathToFileURL(join(copy, "dist", "conformance.js")).href)) as typeof import("@we-the-rebel-alliance/plugin-contract/conformance")
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
+  }
 }
 
 function harness(state: SpecterFixtureState = createSpecterFixtureState()) {
@@ -75,7 +99,7 @@ function harness(state: SpecterFixtureState = createSpecterFixtureState()) {
 }
 
 describe("the Specter programmatic synthetic provider fixture", () => {
-  test("is trusted through the default and the injected public factory with immutable accounts and independent state", () => {
+  test("is trusted through the default and a separately loaded factory with immutable accounts and independent state", async () => {
     const fixture = createFixture()
     expect(isTrustedSyntheticFixture(fixture)).toBe(true)
     expect(fixture.plugin).toBe("specter")
@@ -104,10 +128,28 @@ describe("the Specter programmatic synthetic provider fixture", () => {
     expect(createSpecterFixtureState().savedResults["5432"]).toHaveLength(3)
     expect(createSpecterFixtureInputs()).not.toBe(createSpecterFixtureInputs())
 
+    // Immutable independent reference captured before factory injection.
+    const preInjection = createFixture()
+    const reference = {
+      plugin: "specter",
+      accounts: structuredClone(preInjection.accounts),
+      state: createSpecterFixtureState(),
+      inputs: createSpecterFixtureInputs(),
+      expectedEffects: {},
+    }
+    deepFreeze(reference)
+    const referenceJson = JSON.stringify(reference)
+    expect(Object.isFrozen(reference)).toBe(true)
+    expect(Object.isFrozen(reference.state)).toBe(true)
+    expect(Object.isFrozen(reference.inputs)).toBe(true)
+    expect(preInjection.inputs["events_list"]).toEqual({ source: "saved", scope: { search: "5432" }, since: SPECTER_FIXTURE_SINCE, limit: 100 })
+
+    const separate = await loadSeparateConformance()
+    expect(separate.syntheticProviderFixture).not.toBe(syntheticProviderFixture)
     const captured: Record<string, unknown>[] = []
     const factory = (spec: Record<string, unknown>) => {
-      captured.push({ ...spec })
-      return syntheticProviderFixture(spec as never)
+      captured.push(spec)
+      return separate.syntheticProviderFixture(spec as never)
     }
     const controls: CreateFixtureControls = {
       options: { dailyCreditLimit: 7, requestTimeoutMs: 9000 },
@@ -116,12 +158,74 @@ describe("the Specter programmatic synthetic provider fixture", () => {
         "specter-personal": { status: "connected" },
       },
     }
+    const controlsSnapshot = JSON.stringify(controls)
     const injected = createFixture(factory as never, controls)
-    expect(isTrustedSyntheticFixture(injected)).toBe(true)
+    expect(separate.isTrustedSyntheticFixture(injected)).toBe(true)
+    expect(isTrustedSyntheticFixture(injected)).toBe(false)
     expect(injected).not.toBe(fixture)
-    expect(captured[0]?.["options"]).toEqual(controls.options)
-    expect(captured[0]?.["mcpStatus"]).toEqual(controls.mcpStatus)
-    expect(captured[0]?.["plugin"]).toBe("specter")
+    expect(captured).toHaveLength(1)
+    const capturedSpec = captured[0]!
+    expect(capturedSpec["plugin"]).toBe("specter")
+    expect(capturedSpec["accounts"]).toEqual(reference.accounts)
+    expect(capturedSpec["state"]).toEqual(reference.state)
+    expect(capturedSpec["inputs"]).toEqual(reference.inputs)
+    expect(capturedSpec["expectedEffects"]).toEqual(reference.expectedEffects)
+    expect(capturedSpec["options"]).toEqual(controls.options)
+    expect(capturedSpec["mcpStatus"]).toEqual(controls.mcpStatus)
+    expect(typeof capturedSpec["fetch"]).toBe("function")
+    expect(capturedSpec["fetch"]).toBe(specterFixtureFetch)
+    const callbackState = createSpecterFixtureState()
+    const callbackContext: SyntheticProviderContext = {
+      state: callbackState as unknown as Record<string, unknown>,
+      credentials: {},
+      recordEffect: () => {
+        throw new Error("the read callback must not record effects")
+      },
+    }
+    const callbackAnswer = (capturedSpec["fetch"] as typeof specterFixtureFetch)(
+      { url: `${SPECTER_REST_ORIGIN}/api/v1/searches`, method: "GET", headers: authHeaders(), body: "", json: undefined },
+      callbackContext,
+    )
+    expect(callbackAnswer.status).toBe(200)
+    expect(callbackAnswer.body).toEqual(reference.state.searches)
+    expect(JSON.stringify(callbackState)).toBe(JSON.stringify(reference.state))
+
+    expect(injected.kind).toBe("synthetic-provider-fixture")
+    expect(Object.keys(injected).sort()).toEqual(["accounts", "expectedEffects", "inputs", "kind", "plugin", "state"])
+    expect(injected.plugin).toBe("specter")
+    expect(injected.accounts).toEqual(reference.accounts)
+    expect(injected.state).toEqual(reference.state)
+    expect(injected.inputs).toEqual(reference.inputs)
+    expect(injected.inputs["events_list"]).toEqual(reference.inputs["events_list"])
+    expect(injected.expectedEffects).toEqual(reference.expectedEffects)
+    expect(JSON.stringify({ plugin: injected.plugin, accounts: injected.accounts, state: injected.state, inputs: injected.inputs, expectedEffects: injected.expectedEffects })).toBe(
+      referenceJson,
+    )
+    expect(JSON.stringify(controls)).toBe(controlsSnapshot)
+    ;(controls.options as Record<string, unknown>)["dailyCreditLimit"] = 99
+    expect(capturedSpec["options"]).toEqual({ dailyCreditLimit: 7, requestTimeoutMs: 9000 })
+    expect(JSON.stringify(controls)).not.toBe(controlsSnapshot)
+
+    const substitute = (change: (spec: Record<string, unknown>) => void) => (spec: Record<string, unknown>) => {
+      change(spec)
+      return separate.syntheticProviderFixture(spec as never)
+    }
+    expect(() => createFixture(substitute((spec) => (spec["plugin"] = "other-plugin")) as never)).toThrow(/SPECTER_FIXTURE_INVALID/)
+    expect(() =>
+      createFixture(
+        substitute((spec) => {
+          const inputs = spec["inputs"] as Record<string, Record<string, unknown>>
+          inputs["events_list"] = { ...inputs["events_list"]!, limit: 5 }
+        }) as never,
+      ),
+    ).toThrow(/SPECTER_FIXTURE_INVALID/)
+    expect(() =>
+      createFixture(
+        substitute((spec) => {
+          delete spec["fetch"]
+        }) as never,
+      ),
+    ).toThrow(/SPECTER_FIXTURE_INVALID/)
   })
 
   test("supplies exact positive inputs for every own method without inventing provider mutations", () => {
@@ -214,8 +318,44 @@ describe("the Specter programmatic synthetic provider fixture", () => {
       { ...base, searches: searches.slice(0, 2) },
       { ...base, searches: [{ ...searches[0]!, owner_id: "owner_other" }, searches[1]!, searches[2]!] },
       { ...base, searches: [{ ...searches[0]!, owner_id: "owner_personal" }, searches[1]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, name: "Substituted search" }, searches[1]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, query_id: "q_company_2" }, searches[1]!, searches[2]!] },
+      { ...base, searches: [searches[0]!, searches[1]!, { ...searches[2]!, new_count: 1, full_count: 5 }] },
       { ...base, searches: [searches[0]!, searches[0]!, searches[2]!] },
       { ...base, searches: [{ ...searches[0]!, new_count: 4 }, searches[1]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, full_count: 4 }, searches[1]!, searches[2]!] },
+      { ...base, searches: [{ ...searches[0]!, new_count: 2 }, searches[1]!, searches[2]!] },
+      { ...base, savedResults: { ...base.savedResults, "5432": base.savedResults["5432"]!.slice(0, 2) } },
+      {
+        ...base,
+        searches: [{ ...searches[0]!, new_count: 2, full_count: 2 }, searches[1]!, searches[2]!],
+        savedResults: { ...base.savedResults, "5432": base.savedResults["5432"]!.slice(0, 2) },
+      },
+      { ...base, savedResults: { ...base.savedResults, "7788": [{ ...base.savedResults["7788"]![0]!, company_id: "hedgehog-co" }] } },
+      { ...base, savedResults: { ...base.savedResults, "5432": [base.savedResults["5432"]![2]!] } },
+      {
+        ...base,
+        companies: {
+          ...companies,
+          "newco-co": { id: "newco-co", organization_name: "Newcomer Co", hq: { city: "Paris", country: "FR" }, employee_count: 12, founded_year: 2025, industry: ["Software"], last_updated: "2027-01-01" },
+        },
+        savedResults: {
+          ...base.savedResults,
+          "5432": [...base.savedResults["5432"]!, { company_id: "newco-co", added_at: "2027-01-01T09:00:00.000Z" }],
+        },
+      },
+      {
+        ...base,
+        companies: {
+          ...companies,
+          "newco-co": { id: "newco-co", organization_name: "Newcomer Co", hq: { city: "Paris", country: "FR" }, employee_count: 12, founded_year: 2025, industry: ["Software"], last_updated: "2027-01-01" },
+        },
+        searches: [{ ...searches[0]!, new_count: 4 }, searches[1]!, searches[2]!],
+        savedResults: {
+          ...base.savedResults,
+          "5432": [...base.savedResults["5432"]!, { company_id: "newco-co", added_at: "2027-01-01T09:00:00.000Z" }],
+        },
+      },
       { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, id: "other-co" } } },
       { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, website: { domain: 7 } } } },
       { ...base, companies: { ...companies, "hedgehog-co": { ...companies["hedgehog-co"]!, website: { domain: "hedgehog.example", extra: "yes" } } } },
@@ -253,6 +393,22 @@ describe("the Specter programmatic synthetic provider fixture", () => {
         /SPECTER_FIXTURE_STATE_INVALID/,
       )
     }
+
+    const withNewRow = createSpecterFixtureState()
+    withNewRow.companies["newco-co"] = {
+      id: "newco-co",
+      organization_name: "Newcomer Co",
+      hq: { city: "Paris", country: "FR" },
+      employee_count: 12,
+      founded_year: 2025,
+      industry: ["Software"],
+      last_updated: "2027-01-01",
+    }
+    withNewRow.savedResults["5432"]!.push({ company_id: "newco-co", added_at: "2027-01-01T09:00:00.000Z" })
+    const search5432 = withNewRow.searches.find((search) => search["id"] === 5432)!
+    search5432["new_count"] = 4
+    search5432["full_count"] = 4
+    expect(() => validateSpecterFixtureState(withNewRow)).not.toThrow()
   })
 
   test("counts attempted fetches separately from application and rejects wrong credentials, host, port or method", () => {

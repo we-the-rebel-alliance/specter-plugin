@@ -20,7 +20,8 @@ const CHALLENGE = 'Bearer scope="openid", resource_metadata="https://mcp.tryspec
 
 /** Host MCP OAuth discovery and challenge endpoints are transport setup, not fixture REST data attempts. */
 function mcpProtocol(request: Request, url: URL): Response | undefined {
-  if (url.hostname !== "mcp.tryspecter.com") return undefined
+  if (url.origin !== "https://mcp.tryspecter.com") return undefined
+  if (request.headers.has("x-api-key") || request.headers.has("authorization")) return undefined
   if (url.pathname.startsWith("/.well-known/")) {
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp") return Response.json(PROTECTED_RESOURCE)
     if (url.pathname === "/.well-known/oauth-authorization-server") return Response.json(AUTHORIZATION_SERVER)

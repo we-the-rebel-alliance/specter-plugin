@@ -51,12 +51,13 @@ inputs for every own method, independent provider state for searches, companies,
 credits, and the Specter REST adapter. The plugin writes nothing to Specter and declares no mock MCP or provider
 mutations, so `expectedEffects` stays empty; dynamic account slots are real host-local effects and not provider writes.
 The account template is deeply frozen and every provider state copy is independent. The adapter validates complete
-state before and after every read, including credits, company fields, search ownership, duplicate results, sibling
-searches, companies, resolutions and saved results, and honours `new_results_after` retention and filtering. It also
-validates host, credential, method, path, query, body and payload, preserves caller values, counts failed attempts
-separately from application, and never mutates state or records an effect. The loopback face preserves the original
-full URL for every attempt, including wrong hosts, wrong ports, failed credentials and unknown paths, and keeps host
-MCP protocol setup separate from fixture REST attempts.
+state before and after every read, including credits, company fields, search ownership, search totals, complete saved
+result rows and sibling searches, companies, resolutions and saved results, and honours `new_results_after` retention
+and filtering. It also validates host, credential, method, path, query, body and payload, preserves caller values,
+counts failed attempts separately from application, and never mutates state or records an effect. The loopback face
+preserves the original full URL for every attempt, including wrong hosts, wrong ports, failed credentials and unknown
+paths. Only credential-free host MCP protocol requests to the exact `https://mcp.tryspecter.com` origin are setup;
+wrong ports, other origins and credentialed requests are counted fixture attempts.
 
 The fixture tests cover adapter responses and rejections directly. The host tests add `fixture-backed host:` cases in
 `test/host/plugin.test.ts` through the built entry whose bytes are checked against a fresh local pack. These tests are
