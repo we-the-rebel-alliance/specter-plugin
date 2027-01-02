@@ -71,7 +71,7 @@ The factory tests load two disposable copies of the exact distribution without c
 or trust: a clean copy gives the public factory and verifier for a separate trust identity, and a separately instrumented
 copy appends only a test-only export of that copy's own `serializeSyntheticFixture`. That observer exposes the actual
 retained adapters and MCP tool declarations behind the returned fixture's WeakMap. The tests compare the pre-factory
-reference with the returned public data, observed serialized data and adapter identity, exercise the retained `fetch`
+reference with the returned public data, observed serialised data and adapter identity, exercise the retained `fetch`
 callback's success and refusal paths, and verify that the combined process fails if callbacks, missing callbacks, tools,
 uncertainty, ownership or the trusted identity are substituted while the original spec stays intact. Public `createFixture`
 validation owns the exact frozen public descriptor/data checks; the caller's matching public verifier owns trust identity;
